@@ -6,6 +6,10 @@ const out = $('#out');
 const octx = out.getContext('2d');
 const small = document.createElement('canvas');
 const sctx = small.getContext('2d', { willReadFrequently: true });
+const blurCanvas = document.createElement('canvas');
+const bctx = blurCanvas.getContext('2d');
+const padCanvas = document.createElement('canvas');
+const pctx = padCanvas.getContext('2d');
 
 const PREVIEW_MAX = 1280; // live preview processing resolution (longest side)
 const EXPORT_MAX = 4096;  // saved image resolution cap (longest side)
@@ -184,17 +188,38 @@ function render(ctx, W, H) {
   // cell size is defined relative to a 1000px-wide frame so preview and export match
   const unit = (state.size * W) / 1000;
   let cols, rows;
-  if (state.mode === 'none') { cols = W; rows = H; }
+  if (state.mode === 'none' || state.mode === 'blur') { cols = W; rows = H; }
   else if (state.mode === 'pixel') { cols = Math.max(1, Math.round(W / unit)); rows = Math.max(1, Math.round(H / unit)); }
   else if (state.mode === 'bit') { const dot = unit / 2; cols = Math.max(1, Math.round(W / dot)); rows = Math.max(1, Math.round(H / dot)); }
   else { cols = Math.max(1, Math.round(W / (unit * ASCII_ASPECT))); rows = Math.max(1, Math.round(H / unit)); }
+
+  // Blur mode: size slider = radius (relative to a 1000px-wide frame)
+  let src = source.el, srcW = sw, srcH = sh;
+  if (state.mode === 'blur') {
+    const radius = (state.size * W) / 1000;
+    // Surround the frame with mirrored copies so the blur sees real pixels past the edges
+    // instead of transparency; then blur and keep only the centre.
+    const p = Math.min(Math.ceil(radius * 3), W, H);
+    if (padCanvas.width !== W + 2 * p || padCanvas.height !== H + 2 * p) { padCanvas.width = W + 2 * p; padCanvas.height = H + 2 * p; }
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const fx = dx ? -1 : 1, fy = dy ? -1 : 1;
+      pctx.setTransform(fx, 0, 0, fy, p + dx * W + (fx < 0 ? W : 0), p + dy * H + (fy < 0 ? H : 0));
+      pctx.drawImage(source.el, 0, 0, sw, sh, 0, 0, W, H);
+    }
+    pctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (blurCanvas.width !== W || blurCanvas.height !== H) { blurCanvas.width = W; blurCanvas.height = H; }
+    bctx.filter = `blur(${radius}px)`;
+    bctx.drawImage(padCanvas, -p, -p);
+    bctx.filter = 'none';
+    src = blurCanvas; srcW = W; srcH = H;
+  }
 
   small.width = cols; small.height = rows;
   sctx.save();
   sctx.imageSmoothingEnabled = true;
   sctx.imageSmoothingQuality = 'high';
   if (source.mirror) { sctx.translate(cols, 0); sctx.scale(-1, 1); }
-  sctx.drawImage(source.el, 0, 0, sw, sh, 0, 0, cols, rows);
+  sctx.drawImage(src, 0, 0, srcW, srcH, 0, 0, cols, rows);
   sctx.restore();
 
   const img = sctx.getImageData(0, 0, cols, rows);
@@ -366,6 +391,7 @@ function syncUI() {
   $('#bgRow').hidden = state.mode !== 'ascii';
   $('#duoColors').hidden = state.color !== 'duo';
   $('#size').disabled = state.mode === 'none';
+  $('#sizeLabel').textContent = state.mode === 'blur' ? 'ぼかしの強さ' : 'サイズ';
   dirty = true;
   try { localStorage.setItem('ascii-cam', JSON.stringify(state)); } catch {}
 }

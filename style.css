@@ -37,7 +37,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
 input[type=range] { width: 100%; accent-color: var(--accent); }
 select { width: 100%; margin-top: 4px; background: #222; color: var(--fg); border: 1px solid #333; border-radius: 8px; padding: 6px; }
 .seg { display: flex; gap: 4px; background: #111; padding: 3px; border-radius: 10px; }
-.seg button { flex: 1; background: none; border: 0; color: var(--muted); padding: 7px 0; border-radius: 8px; cursor: pointer; font-size: 13px; }
+.seg button { flex: 1 1 auto; min-width: 0; white-space: nowrap; background: none; border: 0; color: var(--muted); padding: 7px 4px; border-radius: 8px; cursor: pointer; font-size: 12px; }
 .seg button.on { background: #333; color: var(--fg); }
 .colors { display: flex; gap: 16px; align-items: center; color: var(--muted); font-size: 12px; }
 .colors label { display: flex; align-items: center; gap: 6px; }

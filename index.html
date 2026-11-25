@@ -31,7 +31,17 @@
       <button data-mode="none">通常</button>
       <button data-mode="pixel">ピクセル</button>
       <button data-mode="ascii" class="on">ASCII</button>
+      <button data-mode="bit">1bit</button>
     </div>
+
+    <label class="row" id="ditherRow">
+      <span>ディザ</span>
+      <select id="dither">
+        <option value="bayer">Bayer</option>
+        <option value="atkinson">Atkinson</option>
+        <option value="pattern">パターン（線・網点）</option>
+      </select>
+    </label>
 
     <label class="row">
       <span>サイズ <b id="sizeVal"></b></span>
@@ -64,7 +74,7 @@
     <label class="row"><span>コントラスト <b id="contrastVal"></b></span><input id="contrast" type="range" min="-100" max="100" value="0" /></label>
     <label class="row"><span>彩度 <b id="saturationVal"></b></span><input id="saturation" type="range" min="-100" max="100" value="0" /></label>
     <label class="row"><span>色相 <b id="hueVal"></b></span><input id="hue" type="range" min="-180" max="180" value="0" /></label>
-    <label class="row"><span>ノイズ <b id="noiseVal"></b></span><input id="noise" type="range" min="0" max="100" value="0" /></label>
+    <label class="row"><span>ノイズ <b id="noiseVal"></b></span><input id="noise" type="range" min="0" max="100" value="5" /></label>
 
     <div class="row checks">
       <label><input id="invert" type="checkbox" /> 反転</label>

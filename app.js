@@ -12,9 +12,9 @@ const EXPORT_MAX = 4096;  // saved image resolution cap (longest side)
 const ASCII_ASPECT = 0.6; // monospace glyph width / height
 
 const DEFAULTS = {
-  mode: 'ascii', size: 12, charset: ' .:-=+*#%@', color: 'color',
+  mode: 'ascii', size: 12, charset: ' .:-=+*#%@', color: 'color', dither: 'bayer',
   c1: '#0b0b3b', c2: '#ffcc00', bg: '#000000',
-  brightness: 0, contrast: 0, saturation: 0, hue: 0, noise: 0,
+  brightness: 0, contrast: 0, saturation: 0, hue: 0, noise: 5,
   invert: false, colorNoise: false,
 };
 const state = { ...DEFAULTS };
@@ -95,6 +95,74 @@ function processPixels(d, count, p) {
   return lum;
 }
 
+// ---------- 1-bit dithering ----------
+
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
+const RANK4 = [0, 2, 1, 3];
+// Oriented ordered-dither matrices: mid-tones turn into lines along the given direction.
+// lineMatrix(f): f(x, y) -> [index across lines, index along line]
+const lineMatrix = (f) => {
+  const m = new Float32Array(16);
+  for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+    const [a, b] = f(x, y);
+    m[y * 4 + x] = (RANK4[a] * 4 + RANK4[b] + 0.5) / 16;
+  }
+  return m;
+};
+const PATTERNS = [
+  lineMatrix((x, y) => [x, y]),               // vertical lines
+  lineMatrix((x, y) => [(x + y) % 4, y]),     // diagonal /
+  lineMatrix((x, y) => [y, x]),               // horizontal lines
+  lineMatrix((x, y) => [(x - y + 4) % 4, y]), // diagonal \
+];
+
+/** Returns Uint8Array of 0/1 (1 = light) for a lum grid. */
+function dither(lum, cols, rows, type) {
+  const bits = new Uint8Array(cols * rows);
+  if (type === 'atkinson') {
+    const e = Float32Array.from(lum);
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      const i = y * cols + x, v = e[i], b = v >= 0.5 ? 1 : 0;
+      bits[i] = b;
+      const err = (v - b) / 8;
+      const add = (dx, dy) => {
+        const xx = x + dx, yy = y + dy;
+        if (xx >= 0 && xx < cols && yy < rows) e[yy * cols + xx] += err;
+      };
+      add(1, 0); add(2, 0); add(-1, 1); add(0, 1); add(1, 1); add(0, 2);
+    }
+    return bits;
+  }
+  if (type === 'bayer') {
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      const i = y * cols + x;
+      bits[i] = lum[i] > BAYER4[(y & 3) * 4 + (x & 3)] ? 1 : 0;
+    }
+    return bits;
+  }
+  // pattern: per 4x4 tile, pick a line orientation that follows local edges
+  const tx = Math.ceil(cols / 4), ty = Math.ceil(rows / 4);
+  const tile = new Float32Array(tx * ty);
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) tile[(y >> 2) * tx + (x >> 2)] += lum[y * cols + x] / 16;
+  const T = (x, y) => tile[Math.min(ty - 1, Math.max(0, y)) * tx + Math.min(tx - 1, Math.max(0, x))];
+  const choice = new Int8Array(tx * ty);
+  for (let y = 0; y < ty; y++) for (let x = 0; x < tx; x++) {
+    const gx = T(x + 1, y - 1) + 2 * T(x + 1, y) + T(x + 1, y + 1) - T(x - 1, y - 1) - 2 * T(x - 1, y) - T(x - 1, y + 1);
+    const gy = T(x - 1, y + 1) + 2 * T(x, y + 1) + T(x + 1, y + 1) - T(x - 1, y - 1) - 2 * T(x, y - 1) - T(x + 1, y - 1);
+    if (Math.hypot(gx, gy) < 0.25) { choice[y * tx + x] = -1; continue; } // flat → dots
+    // edge runs perpendicular to the gradient
+    let a = Math.atan2(gy, gx) + Math.PI / 2;
+    a = ((a % Math.PI) + Math.PI) % Math.PI;
+    choice[y * tx + x] = [0, 3, 2, 1][Math.round(a / (Math.PI / 4)) % 4];
+  }
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const i = y * cols + x, c = choice[(y >> 2) * tx + (x >> 2)];
+    const m = c < 0 ? BAYER4 : PATTERNS[c];
+    bits[i] = lum[i] > m[(y & 3) * 4 + (x & 3)] ? 1 : 0;
+  }
+  return bits;
+}
+
 // ---------- rendering ----------
 
 function sourceSize() {
@@ -118,6 +186,7 @@ function render(ctx, W, H) {
   let cols, rows;
   if (state.mode === 'none') { cols = W; rows = H; }
   else if (state.mode === 'pixel') { cols = Math.max(1, Math.round(W / unit)); rows = Math.max(1, Math.round(H / unit)); }
+  else if (state.mode === 'bit') { const dot = unit / 2; cols = Math.max(1, Math.round(W / dot)); rows = Math.max(1, Math.round(H / dot)); }
   else { cols = Math.max(1, Math.round(W / (unit * ASCII_ASPECT))); rows = Math.max(1, Math.round(H / unit)); }
 
   small.width = cols; small.height = rows;
@@ -130,6 +199,19 @@ function render(ctx, W, H) {
 
   const img = sctx.getImageData(0, 0, cols, rows);
   const lum = processPixels(img.data, cols * rows, buildParams());
+
+  if (state.mode === 'bit') {
+    const bits = dither(lum, cols, rows, state.dither);
+    const d = img.data;
+    // カラー: 明部=元の色 / モノクロ: 白黒 / 2色: 暗・明の指定色
+    const dark = state.color === 'duo' ? hexToRgb(state.c1) : [0, 0, 0];
+    const light = state.color === 'duo' ? hexToRgb(state.c2) : state.color === 'mono' ? [255, 255, 255] : null;
+    for (let j = 0, i = 0; j < bits.length; j++, i += 4) {
+      if (bits[j]) { if (light) { d[i] = light[0]; d[i + 1] = light[1]; d[i + 2] = light[2]; } }
+      else { d[i] = dark[0]; d[i + 1] = dark[1]; d[i + 2] = dark[2]; }
+      d[i + 3] = 255;
+    }
+  }
 
   if (state.mode !== 'ascii') {
     sctx.putImageData(img, 0, 0);
@@ -274,7 +356,8 @@ function syncUI() {
     $('#' + id).value = state[id];
     $('#' + id + 'Val').textContent = state[id];
   }
-  for (const id of ['c1', 'c2', 'bg', 'charset']) $('#' + id).value = state[id];
+  for (const id of ['c1', 'c2', 'bg', 'charset', 'dither']) $('#' + id).value = state[id];
+  $('#ditherRow').hidden = state.mode !== 'bit';
   $('#invert').checked = state.invert;
   $('#colorNoise').checked = state.colorNoise;
   document.querySelectorAll('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === state.mode));
@@ -288,7 +371,7 @@ function syncUI() {
 }
 
 for (const id of sliders) $('#' + id).addEventListener('input', (e) => { state[id] = +e.target.value; syncUI(); });
-for (const id of ['c1', 'c2', 'bg', 'charset']) $('#' + id).addEventListener('input', (e) => { state[id] = e.target.value; syncUI(); });
+for (const id of ['c1', 'c2', 'bg', 'charset', 'dither']) $('#' + id).addEventListener('input', (e) => { state[id] = e.target.value; syncUI(); });
 for (const id of ['invert', 'colorNoise']) $('#' + id).addEventListener('change', (e) => { state[id] = e.target.checked; syncUI(); });
 $('#modeSeg').addEventListener('click', (e) => { if (e.target.dataset.mode) { state.mode = e.target.dataset.mode; syncUI(); } });
 $('#colorSeg').addEventListener('click', (e) => { if (e.target.dataset.color) { state.color = e.target.dataset.color; syncUI(); } });

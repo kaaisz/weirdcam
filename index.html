@@ -1,90 +1,131 @@
 <!doctype html>
-<html lang="ja">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="theme-color" content="#000000" />
+  <meta name="theme-color" content="#5a0d12" />
   <link rel="manifest" href="manifest.json" />
   <title>ASCII Cam</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Limelight&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <header id="sign">
+    <div class="marquee">
+      <span class="star">★</span>
+      <h1>PHOTO&nbsp;BOOTH</h1>
+      <span class="star">★</span>
+    </div>
+    <div class="sub">ASCII · PIXEL · 1BIT · BLUR</div>
+  </header>
+
   <main id="stage">
     <canvas id="out"></canvas>
-    <div id="hint" hidden>カメラを起動するか、画像・動画を選択してください</div>
-    <div id="drop" hidden>ここにドロップ</div>
+    <div id="hint" hidden></div>
+    <div id="drop" hidden><span data-i18n="drop"></span></div>
   </main>
 
-  <div id="bar">
-    <button id="btnCamera" title="カメラ">📷</button>
-    <button id="btnFlip" title="前後カメラ切替">🔄</button>
-    <label class="btn" title="ファイルを開く">🖼️<input id="file" type="file" accept="image/*,video/*" hidden /></label>
-    <button id="btnShutter" class="shutter" title="保存"></button>
-    <button id="btnPause" title="一時停止">⏸</button>
-    <button id="btnPanel" title="設定">⚙️</button>
-  </div>
+  <nav id="bar">
+    <button id="btnCamera" class="knob" data-i18n-title="btn.camera">
+      <svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+      <small data-i18n="btn.camera"></small>
+    </button>
+    <button id="btnFlip" class="knob" data-i18n-title="btn.flip">
+      <svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3"/><path d="M18 3v4h-4M6 21v-4h4"/></svg>
+      <small data-i18n="btn.flip"></small>
+    </button>
+    <label class="knob" data-i18n-title="btn.open">
+      <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1"/><path d="M4 16l5-5 4 4 3-3 4 4"/><circle cx="15.5" cy="9" r="1.5"/></svg>
+      <small data-i18n="btn.open"></small>
+      <input id="file" type="file" accept="image/*,video/*" hidden />
+    </label>
+    <button id="btnShutter" class="shutter" data-i18n-title="btn.shutter"><span></span></button>
+    <button id="btnPause" class="knob" data-i18n-title="btn.pause">
+      <svg id="icoPause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>
+      <svg id="icoPlay" viewBox="0 0 24 24" hidden><path d="M7 5l12 7-12 7z"/></svg>
+      <small id="lblPause" data-i18n="btn.pause"></small>
+    </button>
+    <button id="btnPanel" class="knob" data-i18n-title="btn.settings">
+      <svg viewBox="0 0 24 24"><path d="M5 4v16M12 4v16M19 4v16"/><rect x="3" y="7" width="4" height="3"/><rect x="10" y="13" width="4" height="3"/><rect x="17" y="9" width="4" height="3"/></svg>
+      <small data-i18n="btn.settings"></small>
+    </button>
+  </nav>
 
   <section id="panel">
-    <div class="row seg" id="modeSeg">
-      <button data-mode="none">通常</button>
-      <button data-mode="pixel">ピクセル</button>
-      <button data-mode="ascii" class="on">ASCII</button>
-      <button data-mode="bit">1bit</button>
-      <button data-mode="blur">Blur</button>
+    <div class="ticket-head">
+      <h2 data-i18n="settings"></h2>
+      <label class="lang">
+        <span class="sr" data-i18n="language"></span>
+        <select id="lang" data-i18n-title="language"></select>
+      </label>
     </div>
 
-    <label class="row" id="ditherRow">
-      <span>ディザ</span>
-      <select id="dither">
-        <option value="bayer">Bayer</option>
-        <option value="atkinson">Atkinson</option>
-        <option value="pattern">パターン（線・網点）</option>
-      </select>
-    </label>
+    <div class="row seg" id="modeSeg">
+      <button data-mode="none" data-i18n="mode.none"></button>
+      <button data-mode="pixel" data-i18n="mode.pixel"></button>
+      <button data-mode="ascii" data-i18n="mode.ascii"></button>
+      <button data-mode="bit" data-i18n="mode.bit"></button>
+      <button data-mode="blur" data-i18n="mode.blur"></button>
+    </div>
 
     <label class="row">
-      <span><span id="sizeLabel">サイズ</span> <b id="sizeVal"></b></span>
+      <span><span id="sizeLabel" data-i18n="size"></span> <b id="sizeVal"></b></span>
       <input id="size" type="range" min="2" max="60" step="1" value="12" />
     </label>
 
     <label class="row" id="charsetRow">
-      <span>文字セット</span>
+      <span data-i18n="charset"></span>
       <select id="charset">
-        <option value=" .:-=+*#%@">標準 ( .:-=+*#%@)</option>
-        <option value=" .'`^,:;Il!i><~+_-?][}{1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$">詳細 (70階調)</option>
-        <option value=" ░▒▓█">ブロック ( ░▒▓█)</option>
-        <option value=" 01">バイナリ (01)</option>
-        <option value=" ・ーニ三田国鬱">漢字</option>
+        <option value=" .:-=+*#%@" data-i18n="cs.standard" data-suffix=" ( .:-=+*#%@)"></option>
+        <option value=" .'`^,:;Il!i><~+_-?][}{1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$" data-i18n="cs.detailed"></option>
+        <option value=" ░▒▓█" data-i18n="cs.block" data-suffix=" ( ░▒▓█)"></option>
+        <option value=" 01" data-i18n="cs.binary" data-suffix=" (01)"></option>
+        <option value=" ・ーニ三田国鬱" data-i18n="cs.kanji"></option>
+      </select>
+    </label>
+
+    <label class="row" id="ditherRow">
+      <span data-i18n="dither"></span>
+      <select id="dither">
+        <option value="bayer">Bayer</option>
+        <option value="atkinson">Atkinson</option>
+        <option value="pattern" data-i18n="dither.pattern"></option>
       </select>
     </label>
 
     <div class="row seg" id="colorSeg">
-      <button data-color="color" class="on">カラー</button>
-      <button data-color="mono">モノクロ</button>
-      <button data-color="duo">2色</button>
+      <button data-color="color" data-i18n="color.color"></button>
+      <button data-color="mono" data-i18n="color.mono"></button>
+      <button data-color="duo" data-i18n="color.duo"></button>
     </div>
 
     <div class="row colors">
-      <label id="duoColors" hidden>暗 <input id="c1" type="color" value="#0b0b3b" /> 明 <input id="c2" type="color" value="#ffcc00" /></label>
-      <label id="bgRow">背景 <input id="bg" type="color" value="#000000" /></label>
+      <span id="duoColors" hidden>
+        <label><span data-i18n="dark"></span> <input id="c1" type="color" value="#0b0b3b" /></label>
+        <label><span data-i18n="light"></span> <input id="c2" type="color" value="#ffcc00" /></label>
+      </span>
+      <label id="bgRow"><span data-i18n="bg"></span> <input id="bg" type="color" value="#000000" /></label>
     </div>
 
-    <label class="row"><span>明るさ <b id="brightnessVal"></b></span><input id="brightness" type="range" min="-100" max="100" value="0" /></label>
-    <label class="row"><span>コントラスト <b id="contrastVal"></b></span><input id="contrast" type="range" min="-100" max="100" value="0" /></label>
-    <label class="row"><span>彩度 <b id="saturationVal"></b></span><input id="saturation" type="range" min="-100" max="100" value="0" /></label>
-    <label class="row"><span>色相 <b id="hueVal"></b></span><input id="hue" type="range" min="-180" max="180" value="0" /></label>
-    <label class="row"><span>ノイズ <b id="noiseVal"></b></span><input id="noise" type="range" min="0" max="100" value="5" /></label>
+    <label class="row"><span><span data-i18n="brightness"></span> <b id="brightnessVal"></b></span><input id="brightness" type="range" min="-100" max="100" value="0" /></label>
+    <label class="row"><span><span data-i18n="contrast"></span> <b id="contrastVal"></b></span><input id="contrast" type="range" min="-100" max="100" value="0" /></label>
+    <label class="row"><span><span data-i18n="saturation"></span> <b id="saturationVal"></b></span><input id="saturation" type="range" min="-100" max="100" value="0" /></label>
+    <label class="row"><span><span data-i18n="hue"></span> <b id="hueVal"></b></span><input id="hue" type="range" min="-180" max="180" value="0" /></label>
+    <label class="row"><span><span data-i18n="noise"></span> <b id="noiseVal"></b></span><input id="noise" type="range" min="0" max="100" value="5" /></label>
 
     <div class="row checks">
-      <label><input id="invert" type="checkbox" /> 反転</label>
-      <label><input id="colorNoise" type="checkbox" /> カラーノイズ</label>
-      <button id="btnReset" type="button">リセット</button>
+      <label><input id="invert" type="checkbox" /> <span data-i18n="invert"></span></label>
+      <label><input id="colorNoise" type="checkbox" /> <span data-i18n="colorNoise"></span></label>
+      <button id="btnReset" type="button" data-i18n="reset"></button>
     </div>
   </section>
 
   <video id="video" playsinline muted autoplay hidden></video>
+  <script src="i18n.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

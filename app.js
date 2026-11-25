@@ -299,7 +299,7 @@ async function startCamera() {
       audio: false,
     });
   } catch (e) {
-    showHint('カメラを起動できませんでした: ' + e.message);
+    showHint('hint.camError', ' ' + e.message);
     return;
   }
   video.srcObject = stream;
@@ -329,22 +329,31 @@ function openFile(file) {
   } else {
     const img = new Image();
     img.onload = () => { source = { kind: 'image', el: img, mirror: false }; dirty = true; showHint(null); };
-    img.onerror = () => showHint('この画像形式は読み込めませんでした');
+    img.onerror = () => showHint('hint.badImage');
     img.src = url;
   }
   showHint(null);
 }
 
-function showHint(msg) {
+let hintMsg = null; // [i18n key, extra text]
+function showHint(key, extra = '') {
+  hintMsg = key ? [key, extra] : null;
+  renderHint();
+}
+function renderHint() {
   const h = $('#hint');
-  h.hidden = !msg;
-  if (msg) h.textContent = msg;
+  h.hidden = !hintMsg;
+  if (hintMsg) h.textContent = t(hintMsg[0]) + hintMsg[1];
 }
 
 function setPaused(p) {
   paused = p;
   if (source && source.el === video) p ? video.pause() : video.play().catch(() => {});
-  $('#btnPause').textContent = p ? '▶️' : '⏸';
+  $('#icoPause').hidden = p;
+  $('#icoPlay').hidden = !p;
+  $('#lblPause').dataset.i18n = p ? 'btn.play' : 'btn.pause';
+  $('#btnPause').dataset.i18nTitle = p ? 'btn.play' : 'btn.pause';
+  applyI18n(currentLang);
   dirty = true;
 }
 
@@ -391,7 +400,8 @@ function syncUI() {
   $('#bgRow').hidden = state.mode !== 'ascii';
   $('#duoColors').hidden = state.color !== 'duo';
   $('#size').disabled = state.mode === 'none';
-  $('#sizeLabel').textContent = state.mode === 'blur' ? 'ぼかしの強さ' : 'サイズ';
+  $('#sizeLabel').dataset.i18n = state.mode === 'blur' ? 'blurStrength' : 'size';
+  $('#sizeLabel').textContent = t($('#sizeLabel').dataset.i18n);
   dirty = true;
   try { localStorage.setItem('ascii-cam', JSON.stringify(state)); } catch {}
 }
@@ -425,7 +435,20 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Space' && e.target === document.body) { e.preventDefault(); save(); }
 });
 
+// language (kept separately from filter settings so Reset doesn't change it)
+function setLang(code) {
+  applyI18n(code);
+  $('#lang').value = currentLang;
+  syncUI();
+  renderHint();
+  try { localStorage.setItem('ascii-cam-lang', currentLang); } catch {}
+}
+for (const l of LANGS) $('#lang').add(new Option(l.name, l.code));
+$('#lang').addEventListener('change', (e) => setLang(e.target.value));
+
 try { Object.assign(state, JSON.parse(localStorage.getItem('ascii-cam')) || {}); } catch {}
-syncUI();
+let savedLang = null;
+try { savedLang = localStorage.getItem('ascii-cam-lang'); } catch {}
+setLang(savedLang || 'en');
 if (navigator.mediaDevices?.getUserMedia) startCamera();
-else showHint('このブラウザではカメラが使えません。🖼️ から画像・動画を選択してください');
+else showHint('hint.noCamera');

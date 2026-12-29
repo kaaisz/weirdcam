@@ -196,12 +196,8 @@ function fallingBand(time, g) {
   return { pos: -half + p * (1 + 2 * half), half, lean: hash(c + 0.4) < 0.5 ? -1 : 1 };
 }
 
-/** Bends, tears and colour-shifts the picture. Returns new ImageData of the same size. */
-function crtSignal(img, cols, rows) {
-  const s = img.data, res = new ImageData(cols, rows), o = res.data;
-  const g = state.glitch / 100, time = crtTime;
-  const tint = state.color === 'color';
-
+/** Horizontal shift and disturbance strength (0..1) of every row. */
+function rowDisturbance(cols, rows, time, g) {
   // per-row horizontal displacement: gentle wobble plus a hair of line jitter
   const shift = new Float32Array(rows), tear = new Float32Array(rows);
   const tick = Math.floor(time * 24);
@@ -220,6 +216,29 @@ function crtSignal(img, cols, rows) {
       tear[y] = e;
     }
   }
+  return { shift, tear };
+}
+
+/** Signal dropout: fine bright flecks in one row, denser inside the falling band. */
+function addFlecks(o, y, cols, g, strength) {
+  const flecks = g * (0.25 + strength * 5);
+  for (let n = Math.floor(flecks + Math.random()); n > 0; n--) {
+    const x0 = Math.floor(Math.random() * cols);
+    const len = 1 + Math.random() * cols * 0.025;
+    for (let x = x0; x < Math.min(cols, x0 + len); x++) {
+      const i = (y * cols + x) * 4, a = 85 * (1 - (x - x0) / len);
+      o[i] += a; o[i + 1] += a; o[i + 2] += a;
+    }
+  }
+}
+
+/** Bends, tears and colour-shifts the picture. Returns new ImageData of the same size. */
+function crtSignal(img, cols, rows) {
+  const s = img.data, res = new ImageData(cols, rows), o = res.data;
+  const g = state.glitch / 100, time = crtTime;
+  const tint = state.color === 'color';
+
+  const { shift, tear } = rowDisturbance(cols, rows, time, g);
 
   const bar = ((time * 0.1) % 1.3) - 0.15; // slow rolling bright band
   for (let y = 0; y < rows; y++) {
@@ -229,10 +248,9 @@ function crtSignal(img, cols, rows) {
     for (let x = 0; x < cols; x++) {
       const i = (y * cols + x) * 4;
       o[i + 3] = 255;
-      // bulging glass: sample further out towards the corners
+      // bulging glass: scaled so the corners land exactly on the picture's corners (no black gaps)
       const nx = ((x + 0.5) / cols) * 2 - 1;
-      const u = nx * (1 + 0.045 * ny * ny), v = ny * (1 + 0.06 * nx * nx);
-      if (u < -1 || u > 1 || v < -1 || v > 1) continue; // outside the tube: black
+      const u = nx * (1 + 0.045 * ny * ny) / 1.045, v = ny * (1 + 0.06 * nx * nx) / 1.06;
       const row = Math.min(rows - 1, Math.floor((v + 1) * 0.5 * rows)) * cols;
       const sx = (u + 1) * 0.5 * cols + shift[y];
       const at = (q) => (row + (q < 0 ? 0 : q >= cols ? cols - 1 : Math.floor(q))) * 4;
@@ -245,16 +263,7 @@ function crtSignal(img, cols, rows) {
       }
       o[i] = r * roll; o[i + 1] = gr * roll; o[i + 2] = b * roll;
     }
-    // signal dropout: fine bright flecks, denser inside the falling band
-    const flecks = g * (0.25 + tear[y] * 5);
-    for (let n = Math.floor(flecks + Math.random()); n > 0; n--) {
-      const x0 = Math.floor(Math.random() * cols);
-      const len = 1 + Math.random() * cols * 0.025;
-      for (let x = x0; x < Math.min(cols, x0 + len); x++) {
-        const i = (y * cols + x) * 4, a = 85 * (1 - (x - x0) / len);
-        o[i] += a; o[i + 1] += a; o[i + 2] += a;
-      }
-    }
+    addFlecks(o, y, cols, g, tear[y]);
   }
   return res;
 }
@@ -293,21 +302,86 @@ function drawTube(ctx, W, H, rows) {
   v.addColorStop(0, '#fff'); v.addColorStop(1, '#777');
   ctx.fillStyle = v;
   ctx.fillRect(0, 0, W, H);
-
-  // smooth black surround covering the stair-stepped edge of the curved picture
-  ctx.globalCompositeOperation = 'source-over';
-  const X = (n) => ((n * 0.992 + 1) / 2) * W, Y = (n) => ((n * 0.992 + 1) / 2) * H;
-  const cx = 0.96, cy = 0.947; // where the bulging edges meet
-  ctx.beginPath();
-  ctx.rect(0, 0, W, H);
-  ctx.moveTo(X(-cx), Y(-cy));
-  ctx.quadraticCurveTo(X(0), Y(cy - 2), X(cx), Y(-cy));
-  ctx.quadraticCurveTo(X(2 - cx), Y(0), X(cx), Y(cy));
-  ctx.quadraticCurveTo(X(0), Y(2 - cy), X(-cx), Y(cy));
-  ctx.quadraticCurveTo(X(cx - 2), Y(0), X(-cx), Y(-cy));
-  ctx.fillStyle = '#000';
-  ctx.fill('evenodd');
   ctx.restore();
+}
+
+// ---------- 8mm video camcorder ----------
+
+/** Box blur of a cols x rows plane, along rows or (vertical) down columns. */
+function boxBlur(src, cols, rows, radius, vertical) {
+  if (radius < 1) return src;
+  const res = new Float32Array(src.length), n = radius * 2 + 1;
+  if (vertical) {
+    // running sum of whole rows: walks memory in order, much faster than column by column
+    const sum = new Float32Array(cols);
+    const row = (y) => Math.min(rows - 1, Math.max(0, y)) * cols;
+    for (let k = -radius; k <= radius; k++) for (let x = 0, i = row(k); x < cols; x++) sum[x] += src[i + x];
+    for (let y = 0; y < rows; y++) {
+      const at = y * cols, add = row(y + radius + 1), drop = row(y - radius);
+      for (let x = 0; x < cols; x++) { res[at + x] = sum[x] / n; sum[x] += src[add + x] - src[drop + x]; }
+    }
+    return res;
+  }
+  for (let y = 0; y < rows; y++) {
+    const first = y * cols, last = first + cols - 1;
+    let sum = 0;
+    for (let i = first - radius; i <= first + radius; i++) sum += src[i < first ? first : i > last ? last : i];
+    for (let i = first; i <= last; i++) {
+      res[i] = sum / n;
+      const add = i + radius + 1, drop = i - radius;
+      sum += src[add > last ? last : add] - src[drop < first ? first : drop];
+    }
+  }
+  return res;
+}
+
+/** Soft picture, smeared late-arriving colour, faded blacks and tape wear. */
+function tapeSignal(img, cols, rows) {
+  const s = img.data, count = cols * rows;
+  const res = new ImageData(cols, rows), o = res.data;
+  const g = state.glitch / 100, tint = state.color === 'color';
+
+  // split into brightness and two colour-difference planes, as the tape records them
+  let Y = new Float32Array(count), U = new Float32Array(count), V = new Float32Array(count);
+  for (let j = 0, i = 0; j < count; j++, i += 4) {
+    const l = 0.299 * s[i] + 0.587 * s[i + 1] + 0.114 * s[i + 2];
+    Y[j] = l; U[j] = s[i + 2] - l; V[j] = s[i] - l;
+  }
+  const soft = Math.round(state.size / 6), smear = 3 + Math.round(state.size / 4);
+  Y = boxBlur(boxBlur(Y, cols, rows, soft, false), cols, rows, Math.round(soft * 0.7), true);
+  Y = boxBlur(boxBlur(Y, cols, rows, soft, false), cols, rows, Math.round(soft * 0.7), true);
+  const wide = boxBlur(Y, cols, rows, soft + 1, false); // for the camcorder's edge halo
+  const smearPlane = (p) => boxBlur(boxBlur(boxBlur(p, cols, rows, smear, false), cols, rows, smear, false), cols, rows, 2, true);
+  U = smearPlane(U); V = smearPlane(V);
+
+  const { shift, tear } = rowDisturbance(cols, rows, crtTime, g);
+  const headRows = Math.max(1, Math.round(rows * 0.014)); // head-switching noise at the very bottom
+  const late = Math.round(smear * 0.6);
+  const blot = 6; // width of a colour-noise blotch
+  let nu = new Float32Array(Math.ceil(cols / blot) + 1), nv = new Float32Array(nu.length);
+  for (let y = 0; y < rows; y++) {
+    if (tint && y % 3 === 0) for (let k = 0; k < nu.length; k++) { nu[k] = (Math.random() - 0.5) * 14; nv[k] = (Math.random() - 0.5) * 14; }
+    const fromBottom = rows - y;
+    let dx = shift[y];
+    if (fromBottom <= headRows) dx += cols * 0.09 * (1 - (fromBottom - 1) / headRows) + (Math.random() - 0.5) * cols * 0.02;
+    const row = y * cols;
+    for (let x = 0; x < cols; x++) {
+      const xs = Math.min(cols - 1, Math.max(0, Math.floor(x + dx)));
+      const xc = Math.max(0, xs - late); // colour lags behind brightness
+      let l = Y[row + xs]; l += (l - wide[row + xs]) * 0.4;
+      l += (Math.random() - 0.5) * (9 + tear[y] * 40);
+      const f = x / blot, k = Math.floor(f), w = f - k;
+      let u = U[row + xc] * 0.9, v = V[row + xc] * 0.9;
+      if (tint) { u += nu[k] * (1 - w) + nu[k + 1] * w; v += nv[k] * (1 - w) + nv[k + 1] * w; }
+      l = 20 + l * 0.9; // faded blacks
+      let r = l + v, gr = l - 0.509 * v - 0.194 * u, b = l + u;
+      if (tint) { r += 7; gr -= 1; b += 1; } // slightly warm, magenta cast
+      const i = (row + x) * 4;
+      o[i] = r; o[i + 1] = gr; o[i + 2] = b; o[i + 3] = 255;
+    }
+    addFlecks(o, y, cols, g * 0.6, tear[y]);
+  }
+  return res;
 }
 
 // ---------- rendering ----------
@@ -334,6 +408,11 @@ function render(ctx, W, H) {
   if (state.mode === 'none' || state.mode === 'blur') { cols = W; rows = H; }
   else if (state.mode === 'pixel') { cols = Math.max(1, Math.round(W / unit)); rows = Math.max(1, Math.round(H / unit)); }
   else if (state.mode === 'bit') { const dot = unit / 2; cols = Math.max(1, Math.round(W / dot)); rows = Math.max(1, Math.round(H / dot)); }
+  else if (state.mode === 'tape') {
+    // fixed, low tape resolution whatever the output size or orientation
+    const k = Math.min(1, Math.sqrt(130000 / (W * H)));
+    cols = Math.max(1, Math.round(W * k)); rows = Math.max(1, Math.round(H * k));
+  }
   else if (state.mode === 'crt') {
     const line = ((2 + state.size / 4) * W) / 1000; // scanline pitch
     cols = Math.max(1, Math.round(W / (line / 2))); rows = Math.max(1, Math.round(H / line));
@@ -385,6 +464,14 @@ function render(ctx, W, H) {
     }
   }
 
+  if (state.mode === 'tape') {
+    sctx.putImageData(tapeSignal(img, cols, rows), 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(small, 0, 0, W, H);
+    return;
+  }
+
   if (state.mode === 'crt') {
     sctx.putImageData(crtSignal(img, cols, rows), 0, 0);
     drawTube(ctx, W, H, rows);
@@ -425,8 +512,9 @@ function render(ctx, W, H) {
 function frame() {
   requestAnimationFrame(frame);
   if (!source) return;
-  // CRT noise and glitches keep moving even on a still image
-  const animated = source.kind !== 'image' || (state.mode === 'crt' && !reducedMotion.matches);
+  const analog = state.mode === 'crt' || state.mode === 'tape';
+  // analog noise and glitches keep moving even on a still image
+  const animated = source.kind !== 'image' || (analog && !reducedMotion.matches);
   const live = animated && !paused;
   if (!live && !dirty) return;
   const size = sourceSize();
@@ -548,8 +636,9 @@ function syncUI() {
   }
   for (const id of ['c1', 'c2', 'bg', 'charset', 'dither']) $('#' + id).value = state[id];
   $('#ditherRow').hidden = state.mode !== 'bit';
-  $('#glitchRow').hidden = state.mode !== 'crt';
-  out.classList.toggle('smooth', state.mode === 'crt');
+  const analog = state.mode === 'crt' || state.mode === 'tape';
+  $('#glitchRow').hidden = !analog;
+  out.classList.toggle('smooth', analog);
   $('#invert').checked = state.invert;
   $('#colorNoise').checked = state.colorNoise;
   document.querySelectorAll('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === state.mode));
@@ -558,7 +647,7 @@ function syncUI() {
   $('#bgRow').hidden = state.mode !== 'ascii';
   $('#duoColors').hidden = state.color !== 'duo';
   $('#size').disabled = state.mode === 'none';
-  $('#sizeLabel').dataset.i18n = state.mode === 'blur' ? 'blurStrength' : state.mode === 'crt' ? 'scanlines' : 'size';
+  $('#sizeLabel').dataset.i18n = state.mode === 'blur' || state.mode === 'tape' ? 'blurStrength' : state.mode === 'crt' ? 'scanlines' : 'size';
   $('#sizeLabel').textContent = t($('#sizeLabel').dataset.i18n);
   dirty = true;
   try { localStorage.setItem('ascii-cam', JSON.stringify(state)); } catch {}

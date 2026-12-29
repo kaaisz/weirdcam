@@ -54,7 +54,7 @@ body {
   text-shadow: 0 0 6px rgba(255, 200, 80, .8), 0 2px 0 #7a4a00;
 }
 .marquee .star { color: var(--bulb); font-size: 14px; text-shadow: 0 0 6px var(--gold); }
-#sign .sub { margin-top: 4px; font-size: 10px; letter-spacing: 3px; color: var(--cream); opacity: .85; }
+#sign .sub { margin-top: 4px; font-size: 10px; letter-spacing: 2px; white-space: nowrap; color: var(--cream); opacity: .85; }
 
 /* ---------- stage ---------- */
 #stage {

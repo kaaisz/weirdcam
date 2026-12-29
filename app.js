@@ -367,7 +367,7 @@ async function save() {
   c.width = W; c.height = H;
   render(c.getContext('2d'), W, H);
   const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
-  const name = `ascii-cam-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.png`;
+  const name = `weirdcam-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.png`;
   const file = new File([blob], name, { type: 'image/png' });
   const touch = matchMedia('(pointer: coarse)').matches;
   if (touch && navigator.canShare && navigator.canShare({ files: [file] })) {

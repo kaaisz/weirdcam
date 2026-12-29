@@ -649,7 +649,7 @@ function openFile(file) {
     setPaused(false);
   } else {
     const img = new Image();
-    img.onload = () => { source = { kind: 'image', el: img, mirror: false }; dirty = true; showHint(null); };
+    img.onload = () => { source = { kind: 'image', el: img, mirror: false }; setPaused(false); showHint(null); };
     img.onerror = () => showHint('hint.badImage');
     img.src = url;
   }
@@ -670,10 +670,8 @@ function renderHint() {
 function setPaused(p) {
   paused = p;
   if (source && source.el === video) p ? video.pause() : video.play().catch(() => {});
-  $('#icoPause').toggleAttribute('hidden', p); // SVG has no .hidden property
-  $('#icoPlay').toggleAttribute('hidden', !p);
-  $('#lblPause').dataset.i18n = p ? 'btn.play' : 'btn.pause';
-  $('#btnPause').dataset.i18nTitle = p ? 'btn.play' : 'btn.pause';
+  $('#btnPause').dataset.i18n = p ? 'btn.play' : 'btn.pause';
+  renderStatus();
   applyI18n(currentLang);
   dirty = true;
 }
@@ -704,6 +702,108 @@ async function save() {
 
 // ---------- UI ----------
 
+// ---------- filter dial ----------
+
+const MODES = ['none', 'pixel', 'ascii', 'bit', 'blur', 'crt', 'tape', 'thermal'];
+const STEP = 360 / MODES.length;
+let dialAngle = 0;    // keeps counting past 360 so the knob never spins back the long way
+let stripPos = null, stripMoving = false;
+let dialDrag = null;  // { last, moved } while a finger or mouse is turning the knob
+
+MODES.forEach((m) => {
+  const b = document.createElement('button');
+  b.dataset.mode = m;
+  b.dataset.i18n = 'mode.' + m;
+  b.tabIndex = -1; // the knob itself is the keyboard control
+  $('#strip').append(b);
+});
+
+function renderDial() {
+  const i = MODES.indexOf(state.mode);
+  if (!dialDrag) dialAngle += ((i * STEP - dialAngle + 180) % 360 + 360) % 360 - 180; // shortest way round
+  $('#knob').style.transform = `rotate(${dialAngle}deg)`;
+  const d = $('#dial');
+  d.setAttribute('aria-valuemax', MODES.length);
+  d.setAttribute('aria-valuenow', i + 1);
+  d.setAttribute('aria-valuetext', t('mode.' + state.mode));
+  document.querySelectorAll('#strip button').forEach((b) => b.classList.toggle('on', b.dataset.mode === state.mode));
+  if (!stripMoving) { stripMoving = true; moveStrip(); }
+}
+
+// filter names on the LCD: an endless strip that follows the knob, current one in the middle
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+function moveStrip() {
+  const target = dialAngle / STEP, n = MODES.length;
+  stripPos = stripPos === null || calm.matches ? target : stripPos + (target - stripPos) * 0.28;
+  if (Math.abs(target - stripPos) < 0.004) stripPos = target;
+  [...$('#strip').children].forEach((b, i) => {
+    const d = ((((i - stripPos + n / 2) % n) + n) % n) - n / 2; // slots away from the middle
+    b.style.setProperty('--d', d); // style.css slides it sideways or up and down
+  });
+  stripMoving = stripPos !== target;
+  if (stripMoving) requestAnimationFrame(moveStrip);
+}
+
+function renderStatus() {
+  $('#pauseMark').hidden = !paused;
+}
+
+function setMode(m) {
+  if (m === state.mode) return;
+  state.mode = m;
+  if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(8); // a small click where the phone supports it
+  syncUI();
+}
+const turn = (n) => setMode(MODES[(MODES.indexOf(state.mode) + n + MODES.length) % MODES.length]);
+
+const pointerAngle = (e) => {
+  const r = $('#dial').getBoundingClientRect();
+  return (Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2) * 180) / Math.PI;
+};
+$('#dial').addEventListener('pointerdown', (e) => {
+  if (e.button) return;
+  $('#dial').setPointerCapture(e.pointerId);
+  $('#dial').classList.add('turning');
+  dialDrag = { last: pointerAngle(e), moved: 0 };
+});
+$('#dial').addEventListener('pointermove', (e) => {
+  if (!dialDrag) return;
+  const now = pointerAngle(e);
+  const delta = ((now - dialDrag.last + 540) % 360) - 180;
+  dialDrag.last = now;
+  dialDrag.moved += Math.abs(delta);
+  dialAngle += delta;
+  const i = ((Math.round(dialAngle / STEP) % MODES.length) + MODES.length) % MODES.length;
+  if (MODES[i] !== state.mode) setMode(MODES[i]);
+  else renderDial();
+});
+function endDial(e) {
+  if (!dialDrag) return;
+  const tapped = e.type === 'pointerup' && dialDrag.moved < 6;
+  dialDrag = null;
+  $('#dial').classList.remove('turning');
+  if (tapped) turn(1);
+  renderDial(); // settle into the nearest notch
+}
+$('#dial').addEventListener('pointerup', endDial);
+$('#dial').addEventListener('pointercancel', endDial);
+
+let wheelSum = 0, wheelAt = 0;
+$('#dialWrap').addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const now = performance.now();
+  if (now - wheelAt < 110) return; // one notch at a time, even with trackpad momentum
+  wheelSum += e.deltaY || e.deltaX;
+  if (Math.abs(wheelSum) >= 30) { turn(Math.sign(wheelSum)); wheelSum = 0; wheelAt = now; }
+}, { passive: false });
+$('#dial').addEventListener('keydown', (e) => {
+  const n = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+  if (n) { e.preventDefault(); turn(n); }
+  else if (e.key === 'Home') { e.preventDefault(); setMode(MODES[0]); }
+  else if (e.key === 'End') { e.preventDefault(); setMode(MODES[MODES.length - 1]); }
+});
+$('#strip').addEventListener('click', (e) => { if (e.target.dataset.mode) setMode(e.target.dataset.mode); });
+
 const sliders = ['size', 'brightness', 'contrast', 'saturation', 'hue', 'noise', 'glitch', 'wear'];
 
 function syncUI() {
@@ -719,7 +819,8 @@ function syncUI() {
   out.classList.toggle('smooth', analog || state.mode === 'thermal');
   $('#invert').checked = state.invert;
   $('#colorNoise').checked = state.colorNoise;
-  document.querySelectorAll('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === state.mode));
+  renderDial();
+  renderStatus();
   document.querySelectorAll('#colorSeg button').forEach((b) => b.classList.toggle('on', b.dataset.color === state.color));
   $('#charsetRow').hidden = state.mode !== 'ascii';
   $('#bgRow').hidden = state.mode !== 'ascii';
@@ -734,15 +835,39 @@ function syncUI() {
 for (const id of sliders) $('#' + id).addEventListener('input', (e) => { state[id] = +e.target.value; syncUI(); });
 for (const id of ['c1', 'c2', 'bg', 'charset', 'dither']) $('#' + id).addEventListener('input', (e) => { state[id] = e.target.value; syncUI(); });
 for (const id of ['invert', 'colorNoise']) $('#' + id).addEventListener('change', (e) => { state[id] = e.target.checked; syncUI(); });
-$('#modeSeg').addEventListener('click', (e) => { if (e.target.dataset.mode) { state.mode = e.target.dataset.mode; syncUI(); } });
 $('#colorSeg').addEventListener('click', (e) => { if (e.target.dataset.color) { state.color = e.target.dataset.color; syncUI(); } });
 $('#btnReset').addEventListener('click', () => { Object.assign(state, DEFAULTS); syncUI(); });
 
-$('#btnCamera').addEventListener('click', startCamera);
-$('#btnFlip').addEventListener('click', () => { facing = facing === 'user' ? 'environment' : 'user'; startCamera(); });
+// one camera key: starts the camera, or swaps front/back when it is already running
+$('#btnCamera').addEventListener('click', () => {
+  if (stream) facing = facing === 'user' ? 'environment' : 'user';
+  startCamera();
+});
+$('#btnOpen').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#file').click(); }
+});
 $('#btnPause').addEventListener('click', () => setPaused(!paused));
 $('#btnShutter').addEventListener('click', save);
-$('#btnPanel').addEventListener('click', () => $('#panel').classList.toggle('hidden'));
+
+// settings: hidden until the key is pressed, then shown in tabs on a small LCD over the dial
+function togglePanel(open) {
+  $('#panel').hidden = !open;
+  $('#btnPanel').setAttribute('aria-expanded', open);
+  $('#dialWrap').inert = $('#btnShutter').inert = open; // they sit underneath
+}
+function showTab(name) {
+  document.querySelectorAll('#tabs button').forEach((b) => {
+    b.classList.toggle('on', b.dataset.tab === name);
+    b.setAttribute('aria-selected', b.dataset.tab === name);
+  });
+  document.querySelectorAll('.page').forEach((p) => { p.hidden = p.dataset.page !== name; });
+}
+showTab('filter');
+$('#tabs').addEventListener('click', (e) => { if (e.target.dataset.tab) showTab(e.target.dataset.tab); });
+$('#btnPanel').addEventListener('click', () => togglePanel($('#panel').hidden));
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('#panel').hidden) { togglePanel(false); $('#btnPanel').focus(); }
+});
 $('#file').addEventListener('change', (e) => { openFile(e.target.files[0]); e.target.value = ''; });
 
 // drag & drop (Mac / Finder)
@@ -772,6 +897,7 @@ for (const l of LANGS) $('#lang').add(new Option(l.name, l.code));
 $('#lang').addEventListener('change', (e) => setLang(e.target.value));
 
 try { Object.assign(state, JSON.parse(localStorage.getItem('ascii-cam')) || {}); } catch {}
+state.hue = 0; // a leftover hue shift makes the camera look broken, so every launch starts neutral
 let savedLang = null;
 try { savedLang = localStorage.getItem('ascii-cam-lang'); } catch {}
 setLang(savedLang || 'en');

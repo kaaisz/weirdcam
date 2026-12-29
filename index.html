@@ -20,7 +20,7 @@
       <h1>WeirdCam</h1>
       <span class="star">★</span>
     </div>
-    <div class="sub">ASCII · PIXEL · 1BIT · BLUR</div>
+    <div class="sub">ASCII · PIXEL · 1BIT · BLUR · CRT</div>
   </header>
 
   <main id="stage">
@@ -70,11 +70,17 @@
       <button data-mode="ascii" data-i18n="mode.ascii"></button>
       <button data-mode="bit" data-i18n="mode.bit"></button>
       <button data-mode="blur" data-i18n="mode.blur"></button>
+      <button data-mode="crt" data-i18n="mode.crt"></button>
     </div>
 
     <label class="row">
       <span><span id="sizeLabel" data-i18n="size"></span> <b id="sizeVal"></b></span>
       <input id="size" type="range" min="2" max="60" step="1" value="12" />
+    </label>
+
+    <label class="row" id="glitchRow">
+      <span><span data-i18n="glitch"></span> <b id="glitchVal"></b></span>
+      <input id="glitch" type="range" min="0" max="100" value="35" />
     </label>
 
     <label class="row" id="charsetRow">

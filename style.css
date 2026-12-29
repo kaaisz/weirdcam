@@ -67,6 +67,7 @@ body {
   border-bottom-width: 28px; /* instant-print strip */
   box-shadow: 0 0 0 2px var(--cream-dk), 0 14px 30px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.5);
 }
+#out.smooth { image-rendering: auto; } /* avoid moiré on scanlines */
 #hint {
   position: absolute; max-width: 300px; padding: 14px 18px; text-align: center;
   background: var(--cream); color: var(--ink); border: 2px dashed var(--ink-soft); border-radius: 4px;

@@ -10,6 +10,10 @@ const blurCanvas = document.createElement('canvas');
 const bctx = blurCanvas.getContext('2d');
 const padCanvas = document.createElement('canvas');
 const pctx = padCanvas.getContext('2d');
+const glowCanvas = document.createElement('canvas');
+const gctx = glowCanvas.getContext('2d');
+const maskCanvas = document.createElement('canvas');
+const mctx = maskCanvas.getContext('2d');
 
 const PREVIEW_MAX = 1280; // live preview processing resolution (longest side)
 const EXPORT_MAX = 4096;  // saved image resolution cap (longest side)
@@ -18,7 +22,7 @@ const ASCII_ASPECT = 0.6; // monospace glyph width / height
 const DEFAULTS = {
   mode: 'ascii', size: 12, charset: ' .:-=+*#%@', color: 'color', dither: 'bayer',
   c1: '#0b0b3b', c2: '#ffcc00', bg: '#000000',
-  brightness: 0, contrast: 0, saturation: 0, hue: 0, noise: 5,
+  brightness: 0, contrast: 0, saturation: 0, hue: 0, noise: 5, glitch: 35,
   invert: false, colorNoise: false,
 };
 const state = { ...DEFAULTS };
@@ -167,6 +171,145 @@ function dither(lum, cols, rows, type) {
   return bits;
 }
 
+// ---------- CRT television ----------
+
+let crtTime = 0; // seconds; frozen while paused so a saved image matches the preview
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+/** Repeatable pseudo-random value in 0..1. */
+function hash(n) {
+  const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return v - Math.floor(v);
+}
+
+const FALL_CYCLE = 10; // seconds; each cycle holds at most one falling band
+
+/** The band falling at this moment (positions are fractions of the height), or null. */
+function fallingBand(time, g) {
+  const c = Math.floor(time / FALL_CYCLE);
+  if (g === 0 || hash(c) > 0.35 + 0.65 * g) return null; // skipped more often at low settings
+  const duration = 5 + hash(c + 0.1) * 2.5;
+  const start = hash(c + 0.2) * (FALL_CYCLE - duration);
+  const p = (time - c * FALL_CYCLE - start) / duration;
+  if (p < 0 || p > 1) return null;
+  const half = 0.04 + hash(c + 0.3) * 0.05;
+  return { pos: -half + p * (1 + 2 * half), half, lean: hash(c + 0.4) < 0.5 ? -1 : 1 };
+}
+
+/** Bends, tears and colour-shifts the picture. Returns new ImageData of the same size. */
+function crtSignal(img, cols, rows) {
+  const s = img.data, res = new ImageData(cols, rows), o = res.data;
+  const g = state.glitch / 100, time = crtTime;
+  const tint = state.color === 'color';
+
+  // per-row horizontal displacement: gentle wobble plus a hair of line jitter
+  const shift = new Float32Array(rows), tear = new Float32Array(rows);
+  const tick = Math.floor(time * 24);
+  for (let y = 0; y < rows; y++) {
+    shift[y] = cols * g * (Math.sin((y / rows) * 19 + time * 3) * 0.004 + (hash(y + tick * 7.7) - 0.5) * 0.004);
+  }
+  // now and then, one band of disturbance drifts slowly from top to bottom
+  const fall = fallingBand(time, g);
+  if (fall) {
+    const first = Math.max(0, Math.floor((fall.pos - fall.half) * rows));
+    const last = Math.min(rows, Math.ceil((fall.pos + fall.half) * rows));
+    for (let y = first; y < last; y++) {
+      const d = ((y + 0.5) / rows - fall.pos) / fall.half; // -1..1 across the band
+      const e = Math.max(0, 1 - d * d);                    // soft upper and lower edges
+      shift[y] += cols * e * (fall.lean * (0.03 + 0.09 * g) + (hash(y * 1.7 + tick * 3.1) - 0.5) * (0.015 + 0.05 * g));
+      tear[y] = e;
+    }
+  }
+
+  const bar = ((time * 0.1) % 1.3) - 0.15; // slow rolling bright band
+  for (let y = 0; y < rows; y++) {
+    const ny = ((y + 0.5) / rows) * 2 - 1;
+    const roll = 1 + 0.1 * Math.max(0, 1 - Math.abs((y / rows - bar) / 0.12));
+    const split = cols * (0.002 + 0.006 * g + tear[y] * 0.015 * g);
+    for (let x = 0; x < cols; x++) {
+      const i = (y * cols + x) * 4;
+      o[i + 3] = 255;
+      // bulging glass: sample further out towards the corners
+      const nx = ((x + 0.5) / cols) * 2 - 1;
+      const u = nx * (1 + 0.045 * ny * ny), v = ny * (1 + 0.06 * nx * nx);
+      if (u < -1 || u > 1 || v < -1 || v > 1) continue; // outside the tube: black
+      const row = Math.min(rows - 1, Math.floor((v + 1) * 0.5 * rows)) * cols;
+      const sx = (u + 1) * 0.5 * cols + shift[y];
+      const at = (q) => (row + (q < 0 ? 0 : q >= cols ? cols - 1 : Math.floor(q))) * 4;
+      let r = s[at(sx + split)], gr = s[at(sx) + 1], b = s[at(sx - split) + 2];
+      if (tint) { // saturated phosphors with lifted, blue-green shadows
+        const l = 0.299 * r + 0.587 * gr + 0.114 * b;
+        r = (l + (r - l) * 1.3) * 0.96 + 4;
+        gr = (l + (gr - l) * 1.3) * 0.97 + 11;
+        b = (l + (b - l) * 1.3) * 0.95 + 18;
+      }
+      o[i] = r * roll; o[i + 1] = gr * roll; o[i + 2] = b * roll;
+    }
+    // signal dropout: fine bright flecks, denser inside the falling band
+    const flecks = g * (0.25 + tear[y] * 5);
+    for (let n = Math.floor(flecks + Math.random()); n > 0; n--) {
+      const x0 = Math.floor(Math.random() * cols);
+      const len = 1 + Math.random() * cols * 0.025;
+      for (let x = x0; x < Math.min(cols, x0 + len); x++) {
+        const i = (y * cols + x) * 4, a = 85 * (1 - (x - x0) / len);
+        o[i] += a; o[i + 1] += a; o[i + 2] += a;
+      }
+    }
+  }
+  return res;
+}
+
+/** Draws the signal in `small` as a glowing tube: bloom, scanlines, RGB phosphors, vignette. */
+function drawTube(ctx, W, H, rows) {
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(small, 0, 0, W, H);
+
+  // bloom: add a tiny, smoothly enlarged copy back on top (needs no canvas blur support)
+  glowCanvas.width = Math.max(1, Math.round(small.width / 10));
+  glowCanvas.height = Math.max(1, Math.round(small.height / 6));
+  gctx.imageSmoothingQuality = 'high';
+  gctx.drawImage(small, 0, 0, glowCanvas.width, glowCanvas.height);
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = 0.55;
+  ctx.drawImage(glowCanvas, 0, 0, W, H);
+  ctx.globalAlpha = 1;
+
+  ctx.globalCompositeOperation = 'multiply';
+  const lh = H / rows;
+  ctx.fillStyle = 'rgb(105,105,115)';
+  for (let y = 0; y < rows; y++) ctx.fillRect(0, (y + 0.6) * lh, W, lh * 0.4);
+
+  const stripe = Math.max(1, Math.round(lh / 3));
+  maskCanvas.width = stripe * 3; maskCanvas.height = 1;
+  ['rgb(255,185,185)', 'rgb(185,255,185)', 'rgb(185,185,255)'].forEach((c, i) => {
+    mctx.fillStyle = c; mctx.fillRect(i * stripe, 0, stripe, 1);
+  });
+  ctx.fillStyle = ctx.createPattern(maskCanvas, 'repeat');
+  ctx.fillRect(0, 0, W, H);
+
+  const R = Math.hypot(W, H) / 2;
+  const v = ctx.createRadialGradient(W / 2, H / 2, R * 0.45, W / 2, H / 2, R);
+  v.addColorStop(0, '#fff'); v.addColorStop(1, '#777');
+  ctx.fillStyle = v;
+  ctx.fillRect(0, 0, W, H);
+
+  // smooth black surround covering the stair-stepped edge of the curved picture
+  ctx.globalCompositeOperation = 'source-over';
+  const X = (n) => ((n * 0.992 + 1) / 2) * W, Y = (n) => ((n * 0.992 + 1) / 2) * H;
+  const cx = 0.96, cy = 0.947; // where the bulging edges meet
+  ctx.beginPath();
+  ctx.rect(0, 0, W, H);
+  ctx.moveTo(X(-cx), Y(-cy));
+  ctx.quadraticCurveTo(X(0), Y(cy - 2), X(cx), Y(-cy));
+  ctx.quadraticCurveTo(X(2 - cx), Y(0), X(cx), Y(cy));
+  ctx.quadraticCurveTo(X(0), Y(2 - cy), X(-cx), Y(cy));
+  ctx.quadraticCurveTo(X(cx - 2), Y(0), X(-cx), Y(-cy));
+  ctx.fillStyle = '#000';
+  ctx.fill('evenodd');
+  ctx.restore();
+}
+
 // ---------- rendering ----------
 
 function sourceSize() {
@@ -191,6 +334,10 @@ function render(ctx, W, H) {
   if (state.mode === 'none' || state.mode === 'blur') { cols = W; rows = H; }
   else if (state.mode === 'pixel') { cols = Math.max(1, Math.round(W / unit)); rows = Math.max(1, Math.round(H / unit)); }
   else if (state.mode === 'bit') { const dot = unit / 2; cols = Math.max(1, Math.round(W / dot)); rows = Math.max(1, Math.round(H / dot)); }
+  else if (state.mode === 'crt') {
+    const line = ((2 + state.size / 4) * W) / 1000; // scanline pitch
+    cols = Math.max(1, Math.round(W / (line / 2))); rows = Math.max(1, Math.round(H / line));
+  }
   else { cols = Math.max(1, Math.round(W / (unit * ASCII_ASPECT))); rows = Math.max(1, Math.round(H / unit)); }
 
   // Blur mode: size slider = radius (relative to a 1000px-wide frame)
@@ -238,6 +385,12 @@ function render(ctx, W, H) {
     }
   }
 
+  if (state.mode === 'crt') {
+    sctx.putImageData(crtSignal(img, cols, rows), 0, 0);
+    drawTube(ctx, W, H, rows);
+    return;
+  }
+
   if (state.mode !== 'ascii') {
     sctx.putImageData(img, 0, 0);
     ctx.imageSmoothingEnabled = false;
@@ -272,12 +425,15 @@ function render(ctx, W, H) {
 function frame() {
   requestAnimationFrame(frame);
   if (!source) return;
-  const live = source.kind !== 'image' && !paused;
+  // CRT noise and glitches keep moving even on a still image
+  const animated = source.kind !== 'image' || (state.mode === 'crt' && !reducedMotion.matches);
+  const live = animated && !paused;
   if (!live && !dirty) return;
   const size = sourceSize();
   if (!size) return;
   const [W, H] = fit(size[0], size[1], PREVIEW_MAX);
   if (out.width !== W || out.height !== H) { out.width = W; out.height = H; }
+  if (live) crtTime = performance.now() / 1000;
   render(octx, W, H);
   dirty = false;
 }
@@ -349,8 +505,8 @@ function renderHint() {
 function setPaused(p) {
   paused = p;
   if (source && source.el === video) p ? video.pause() : video.play().catch(() => {});
-  $('#icoPause').hidden = p;
-  $('#icoPlay').hidden = !p;
+  $('#icoPause').toggleAttribute('hidden', p); // SVG has no .hidden property
+  $('#icoPlay').toggleAttribute('hidden', !p);
   $('#lblPause').dataset.i18n = p ? 'btn.play' : 'btn.pause';
   $('#btnPause').dataset.i18nTitle = p ? 'btn.play' : 'btn.pause';
   applyI18n(currentLang);
@@ -383,7 +539,7 @@ async function save() {
 
 // ---------- UI ----------
 
-const sliders = ['size', 'brightness', 'contrast', 'saturation', 'hue', 'noise'];
+const sliders = ['size', 'brightness', 'contrast', 'saturation', 'hue', 'noise', 'glitch'];
 
 function syncUI() {
   for (const id of sliders) {
@@ -392,6 +548,8 @@ function syncUI() {
   }
   for (const id of ['c1', 'c2', 'bg', 'charset', 'dither']) $('#' + id).value = state[id];
   $('#ditherRow').hidden = state.mode !== 'bit';
+  $('#glitchRow').hidden = state.mode !== 'crt';
+  out.classList.toggle('smooth', state.mode === 'crt');
   $('#invert').checked = state.invert;
   $('#colorNoise').checked = state.colorNoise;
   document.querySelectorAll('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === state.mode));
@@ -400,7 +558,7 @@ function syncUI() {
   $('#bgRow').hidden = state.mode !== 'ascii';
   $('#duoColors').hidden = state.color !== 'duo';
   $('#size').disabled = state.mode === 'none';
-  $('#sizeLabel').dataset.i18n = state.mode === 'blur' ? 'blurStrength' : 'size';
+  $('#sizeLabel').dataset.i18n = state.mode === 'blur' ? 'blurStrength' : state.mode === 'crt' ? 'scanlines' : 'size';
   $('#sizeLabel').textContent = t($('#sizeLabel').dataset.i18n);
   dirty = true;
   try { localStorage.setItem('ascii-cam', JSON.stringify(state)); } catch {}

@@ -22,7 +22,7 @@ const ASCII_ASPECT = 0.6; // monospace glyph width / height
 const DEFAULTS = {
   mode: 'ascii', size: 12, charset: ' .:-=+*#%@', color: 'color', dither: 'bayer',
   c1: '#0b0b3b', c2: '#ffcc00', bg: '#000000',
-  brightness: 0, contrast: 0, saturation: 0, hue: 0, noise: 5, glitch: 35,
+  brightness: 0, contrast: 0, saturation: 0, hue: 0, noise: 5, glitch: 35, wear: 35,
   invert: false, colorNoise: false,
 };
 const state = { ...DEFAULTS };
@@ -384,6 +384,72 @@ function tapeSignal(img, cols, rows) {
   return res;
 }
 
+// ---------- thermal paper print ----------
+
+/** Smooth repeatable 2-D noise, 0..1. Fixed to the paper, so it doesn't flicker between frames. */
+function paperNoise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y);
+  const fx = x - xi, fy = y - yi, wx = fx * fx * (3 - 2 * fx), wy = fy * fy * (3 - 2 * fy);
+  const h = (a, b) => hash(a + b * 57.31);
+  const top = h(xi, yi) * (1 - wx) + h(xi + 1, yi) * wx;
+  const low = h(xi, yi + 1) * (1 - wx) + h(xi + 1, yi + 1) * wx;
+  return top * (1 - wy) + low * wy;
+}
+
+/** Turns brightness into burnt dots on heat-sensitive paper, with uneven printing. Writes into img. */
+function thermalPrint(img, lum, cols, rows) {
+  const d = img.data, wear = state.wear / 100;
+  const duo = state.color === 'duo', mono = state.color === 'mono';
+  const ink = duo ? hexToRgb(state.c1) : mono ? [20, 20, 20] : [44, 42, 54];           // never quite black
+  const paper = duo ? hexToRgb(state.c2) : mono ? [250, 250, 250] : [242, 239, 230];
+
+  // the print head heats unevenly from line to line
+  const heat = new Float32Array(rows), skipped = new Uint8Array(cols);
+  for (let y = 0; y < rows; y++) {
+    heat[y] = wear * ((paperNoise(y * 0.13, 3) - 0.4) * 0.22 + (hash(y + 0.5) - 0.5) * 0.1);
+    if (hash(y * 3.3 + 9) < 0.035 * wear) heat[y] += 0.35 * wear; // paper-feed slip: a pale line
+  }
+  // clogged elements leave thin white streaks down the paper
+  for (let x = 0; x < cols; x++) skipped[x] = hash(x * 2.7 + 41) < 0.02 * wear ? 1 : 0;
+
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const j = y * cols + x;
+    lum[j] = (lum[j] - 0.5) * 1.15 + 0.54 + heat[y];
+  }
+  const bits = dither(lum, cols, rows, 'atkinson');
+
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const j = y * cols + x, i = j * 4;
+    let a = 0; // ink strength of this dot
+    if (!bits[j]) {
+      a = 1 - wear * (0.1 + 0.75 * Math.max(0, paperNoise(x * 0.025, y * 0.018 + 7) - 0.35)) - hash(j * 0.37) * 0.12;
+      if (skipped[x]) a *= paperNoise(x, y * 0.03) < 0.75 ? 0.08 : 0.7;
+    }
+    const grain = duo ? 0 : (hash(j * 0.71 + 5) - 0.5) * 7;
+    for (let k = 0; k < 3; k++) d[i + k] = paper[k] + (ink[k] - paper[k]) * a + grain;
+    d[i + 3] = 255;
+  }
+}
+
+/** Draws the print in `small` with slightly bled dots and the gentle shading of curled paper. */
+function drawPrint(ctx, W, H) {
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(small, 0, 0, W, H);
+  ctx.imageSmoothingEnabled = true;
+  ctx.globalAlpha = 0.45;
+  ctx.drawImage(small, 0, 0, W, H);
+  ctx.globalAlpha = 1;
+  if (state.color === 'color') {
+    ctx.globalCompositeOperation = 'multiply';
+    const curl = ctx.createLinearGradient(0, 0, W, 0);
+    for (const [at, c] of [[0, '#d9d6cf'], [0.12, '#fbfaf7'], [0.5, '#fff'], [0.85, '#f8f6f1'], [1, '#dedbd3']]) curl.addColorStop(at, c);
+    ctx.fillStyle = curl;
+    ctx.fillRect(0, 0, W, H);
+  }
+  ctx.restore();
+}
+
 // ---------- rendering ----------
 
 function sourceSize() {
@@ -408,6 +474,10 @@ function render(ctx, W, H) {
   if (state.mode === 'none' || state.mode === 'blur') { cols = W; rows = H; }
   else if (state.mode === 'pixel') { cols = Math.max(1, Math.round(W / unit)); rows = Math.max(1, Math.round(H / unit)); }
   else if (state.mode === 'bit') { const dot = unit / 2; cols = Math.max(1, Math.round(W / dot)); rows = Math.max(1, Math.round(H / dot)); }
+  else if (state.mode === 'thermal') {
+    const dot = ((1 + state.size / 6) * W) / 1000;
+    cols = Math.max(1, Math.round(W / dot)); rows = Math.max(1, Math.round(H / dot));
+  }
   else if (state.mode === 'tape') {
     // fixed, low tape resolution whatever the output size or orientation
     const k = Math.min(1, Math.sqrt(130000 / (W * H)));
@@ -462,6 +532,13 @@ function render(ctx, W, H) {
       else { d[i] = dark[0]; d[i + 1] = dark[1]; d[i + 2] = dark[2]; }
       d[i + 3] = 255;
     }
+  }
+
+  if (state.mode === 'thermal') {
+    thermalPrint(img, lum, cols, rows);
+    sctx.putImageData(img, 0, 0);
+    drawPrint(ctx, W, H);
+    return;
   }
 
   if (state.mode === 'tape') {
@@ -627,7 +704,7 @@ async function save() {
 
 // ---------- UI ----------
 
-const sliders = ['size', 'brightness', 'contrast', 'saturation', 'hue', 'noise', 'glitch'];
+const sliders = ['size', 'brightness', 'contrast', 'saturation', 'hue', 'noise', 'glitch', 'wear'];
 
 function syncUI() {
   for (const id of sliders) {
@@ -638,7 +715,8 @@ function syncUI() {
   $('#ditherRow').hidden = state.mode !== 'bit';
   const analog = state.mode === 'crt' || state.mode === 'tape';
   $('#glitchRow').hidden = !analog;
-  out.classList.toggle('smooth', analog);
+  $('#wearRow').hidden = state.mode !== 'thermal';
+  out.classList.toggle('smooth', analog || state.mode === 'thermal');
   $('#invert').checked = state.invert;
   $('#colorNoise').checked = state.colorNoise;
   document.querySelectorAll('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === state.mode));

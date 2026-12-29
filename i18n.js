@@ -20,6 +20,8 @@ const STRINGS = {
   'mode.blur': ['Blur', '블러', '模糊', '模糊', 'Blur'],
   'mode.crt': ['CRT', 'CRT', 'CRT', 'CRT', 'CRT'],
   'mode.tape': ['8mm', '8mm', '8mm', '8mm', '8mm'],
+  'mode.thermal': ['Thermal', '감열지', '感熱紙', '热敏纸', '感熱紙'],
+  wear: ['Print fade', '인쇄 흐림', '列印斑駁', '打印斑驳', '印字のかすれ'],
   scanlines: ['Scanline size', '주사선 크기', '掃描線粗細', '扫描线粗细', '走査線の太さ'],
   glitch: ['Glitch', '글리치', '故障效果', '故障效果', 'グリッチ'],
   size: ['Size', '크기', '大小', '大小', 'サイズ'],

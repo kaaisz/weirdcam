@@ -32,7 +32,7 @@ Every filter can also be combined with:
 - **Change filters:** turn the dial (drag, tap, scroll or arrow keys), or tap a filter name on the display.
 - **Camera:** starts the camera. Press it again to switch between front and back.
 - **Open:** choose a photo or video. On a computer you can also drag and drop a file.
-- **Settings:** fine adjustments, pause, reset and language.
+- **Settings:** fine adjustments, aspect ratio (the camera fills the display by default), pause, reset and language.
 - **Save:** press the blue shutter button or the Space key. On iPhone, choose "Save Image" in the share sheet. On a computer, the picture is downloaded.
 
 Languages: English, 简体中文, 繁體中文, 한국어, 日本語
@@ -79,7 +79,7 @@ Then open http://localhost:8765. Browsers only allow the camera over HTTPS or on
 - **フィルタを変える:** ダイヤルを回します（ドラッグ、タップ、ホイール、矢印キー）。液晶に出るフィルタ名のタップでも選べます。
 - **カメラ:** カメラを起動します。もう一度押すと、前後のカメラが切り替わります。
 - **開く:** 写真や動画を選びます。パソコンではドラッグ&ドロップも使えます。
-- **設定:** 細かい調整、一時停止、リセット、言語の切り替え。
+- **設定:** 細かい調整、縦横比（カメラは初期設定で画面にフィット）、一時停止、リセット、言語の切り替え。
 - **保存:** 青いシャッターボタンか Space キーを押します。iPhone では共有シートの「画像を保存」を選び、パソコンではダウンロードされます。
 
 ### 手元で動かす

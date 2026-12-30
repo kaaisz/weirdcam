@@ -23,7 +23,7 @@ const DEFAULTS = {
   mode: 'ascii', size: 12, charset: ' .:-=+*#%@', color: 'color', dither: 'bayer',
   c1: '#0b0b3b', c2: '#ffcc00', bg: '#000000',
   brightness: 0, contrast: 0, saturation: 0, hue: 0, noise: 5, glitch: 35, wear: 35,
-  invert: false, colorNoise: false,
+  invert: false, colorNoise: false, aspect: 'fit',
 };
 const state = { ...DEFAULTS };
 
@@ -460,6 +460,26 @@ function sourceSize() {
   return w && h ? [w, h] : null;
 }
 
+// Part of the source that is shown and saved: [x, y, width, height], centred.
+// 'fit' = the camera fills the display (opened files stay whole), 'full' = everything,
+// otherwise a ratio such as '4:3', turned to match the display (camera) or the file.
+let stageW = 0, stageH = 0; // room for the picture on the LCD, in CSS pixels
+function cropRect() {
+  const size = sourceSize();
+  if (!size) return null;
+  const [w, h] = size, camera = source.kind === 'camera';
+  let ratio = w / h;
+  if (state.aspect === 'fit') {
+    if (camera && stageW > 0 && stageH > 0) ratio = stageW / stageH;
+  } else if (state.aspect !== 'full') {
+    const [a, b] = state.aspect.split(':').map(Number);
+    const upright = camera ? stageH > stageW : h > w;
+    ratio = upright ? b / a : a / b;
+  }
+  const cw = Math.min(w, h * ratio), ch = Math.min(h, w / ratio);
+  return [(w - cw) / 2, (h - ch) / 2, cw, ch];
+}
+
 function fit(w, h, max) {
   const s = Math.min(1, max / Math.max(w, h));
   return [Math.round(w * s), Math.round(h * s)];
@@ -467,7 +487,7 @@ function fit(w, h, max) {
 
 /** Draws the filtered source into ctx at W x H. */
 function render(ctx, W, H) {
-  const [sw, sh] = sourceSize();
+  const [sx, sy, sw, sh] = cropRect();
   // cell size is defined relative to a 1000px-wide frame so preview and export match
   const unit = (state.size * W) / 1000;
   let cols, rows;
@@ -490,7 +510,7 @@ function render(ctx, W, H) {
   else { cols = Math.max(1, Math.round(W / (unit * ASCII_ASPECT))); rows = Math.max(1, Math.round(H / unit)); }
 
   // Blur mode: size slider = radius (relative to a 1000px-wide frame)
-  let src = source.el, srcW = sw, srcH = sh;
+  let src = source.el, srcX = sx, srcY = sy, srcW = sw, srcH = sh;
   if (state.mode === 'blur') {
     const radius = (state.size * W) / 1000;
     // Surround the frame with mirrored copies so the blur sees real pixels past the edges
@@ -500,14 +520,14 @@ function render(ctx, W, H) {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       const fx = dx ? -1 : 1, fy = dy ? -1 : 1;
       pctx.setTransform(fx, 0, 0, fy, p + dx * W + (fx < 0 ? W : 0), p + dy * H + (fy < 0 ? H : 0));
-      pctx.drawImage(source.el, 0, 0, sw, sh, 0, 0, W, H);
+      pctx.drawImage(source.el, sx, sy, sw, sh, 0, 0, W, H);
     }
     pctx.setTransform(1, 0, 0, 1, 0, 0);
     if (blurCanvas.width !== W || blurCanvas.height !== H) { blurCanvas.width = W; blurCanvas.height = H; }
     bctx.filter = `blur(${radius}px)`;
     bctx.drawImage(padCanvas, -p, -p);
     bctx.filter = 'none';
-    src = blurCanvas; srcW = W; srcH = H;
+    src = blurCanvas; srcX = srcY = 0; srcW = W; srcH = H;
   }
 
   small.width = cols; small.height = rows;
@@ -515,7 +535,7 @@ function render(ctx, W, H) {
   sctx.imageSmoothingEnabled = true;
   sctx.imageSmoothingQuality = 'high';
   if (source.mirror) { sctx.translate(cols, 0); sctx.scale(-1, 1); }
-  sctx.drawImage(src, 0, 0, srcW, srcH, 0, 0, cols, rows);
+  sctx.drawImage(src, srcX, srcY, srcW, srcH, 0, 0, cols, rows);
   sctx.restore();
 
   const img = sctx.getImageData(0, 0, cols, rows);
@@ -594,9 +614,10 @@ function frame() {
   const animated = source.kind !== 'image' || (analog && !reducedMotion.matches);
   const live = animated && !paused;
   if (!live && !dirty) return;
-  const size = sourceSize();
-  if (!size) return;
-  const [W, H] = fit(size[0], size[1], PREVIEW_MAX);
+  const crop = cropRect();
+  if (!crop) return;
+  const [W, H] = fit(crop[2], crop[3], PREVIEW_MAX);
+  out.classList.toggle('fill', source.kind === 'camera' && state.aspect === 'fit');
   if (out.width !== W || out.height !== H) { out.width = W; out.height = H; }
   if (live) crtTime = performance.now() / 1000;
   render(octx, W, H);
@@ -616,7 +637,8 @@ async function startCamera() {
   clearMedia();
   try {
     stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      // 4:3 uses more of a phone's sensor than 16:9, so cropping to the display loses less
+      video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1440 } },
       audio: false,
     });
   } catch (e) {
@@ -679,9 +701,9 @@ function setPaused(p) {
 // ---------- save ----------
 
 async function save() {
-  const size = sourceSize();
-  if (!size) return;
-  const [W, H] = fit(size[0], size[1], EXPORT_MAX);
+  const crop = cropRect();
+  if (!crop) return;
+  const [W, H] = fit(crop[2], crop[3], EXPORT_MAX);
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
   render(c.getContext('2d'), W, H);
@@ -811,7 +833,7 @@ function syncUI() {
     $('#' + id).value = state[id];
     $('#' + id + 'Val').textContent = state[id];
   }
-  for (const id of ['c1', 'c2', 'bg', 'charset', 'dither']) $('#' + id).value = state[id];
+  for (const id of ['c1', 'c2', 'bg', 'charset', 'dither', 'aspect']) $('#' + id).value = state[id];
   $('#ditherRow').hidden = state.mode !== 'bit';
   const analog = state.mode === 'crt' || state.mode === 'tape';
   $('#glitchRow').hidden = !analog;
@@ -833,7 +855,7 @@ function syncUI() {
 }
 
 for (const id of sliders) $('#' + id).addEventListener('input', (e) => { state[id] = +e.target.value; syncUI(); });
-for (const id of ['c1', 'c2', 'bg', 'charset', 'dither']) $('#' + id).addEventListener('input', (e) => { state[id] = e.target.value; syncUI(); });
+for (const id of ['c1', 'c2', 'bg', 'charset', 'dither', 'aspect']) $('#' + id).addEventListener('input', (e) => { state[id] = e.target.value; syncUI(); });
 for (const id of ['invert', 'colorNoise']) $('#' + id).addEventListener('change', (e) => { state[id] = e.target.checked; syncUI(); });
 $('#colorSeg').addEventListener('click', (e) => { if (e.target.dataset.color) { state.color = e.target.dataset.color; syncUI(); } });
 $('#btnReset').addEventListener('click', () => { Object.assign(state, DEFAULTS); syncUI(); });
@@ -910,5 +932,10 @@ state.hue = 0; // a leftover hue shift makes the camera look broken, so every la
 let savedLang = null;
 try { savedLang = localStorage.getItem('ascii-cam-lang'); } catch {}
 setLang(savedLang || 'en');
+new ResizeObserver(([e]) => {
+  stageW = e.contentRect.width; stageH = e.contentRect.height;
+  dirty = true;
+}).observe($('#stage'));
+
 if (navigator.mediaDevices?.getUserMedia) startCamera();
 else showHint('hint.noCamera');

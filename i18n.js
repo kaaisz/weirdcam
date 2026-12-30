@@ -52,6 +52,7 @@ const STRINGS = {
   filter: ['Filter', '필터', '濾鏡', '滤镜', 'フィルター'],
   'tab.color': ['Color', '색상', '色彩', '色彩', '色'],
   'tab.other': ['More', '기타', '其他', '其他', 'その他'],
+  close: ['Close', '닫기', '關閉', '关闭', '閉じる'],
   settings: ['Settings', '설정', '設定', '设置', '設定'],
   'btn.camera': ['Camera', '카메라', '相機', '相机', 'カメラ'],
   'btn.flip': ['Flip', '전환', '翻轉', '切换', '切替'],

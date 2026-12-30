@@ -849,11 +849,16 @@ $('#btnOpen').addEventListener('keydown', (e) => {
 $('#btnPause').addEventListener('click', () => setPaused(!paused));
 $('#btnShutter').addEventListener('click', save);
 
-// settings: hidden until the key is pressed, then shown in tabs on a small LCD over the dial
+// settings: hidden until the key is pressed, then shown in tabs on a window inside the LCD
+const panelOpen = () => $('#device').classList.contains('open');
 function togglePanel(open) {
-  $('#panel').hidden = !open;
+  $('#device').classList.toggle('open', open); // style.css slides the window in and out
+  $('#panel').inert = !open;
   $('#btnPanel').setAttribute('aria-expanded', open);
-  $('#dialWrap').inert = $('#btnShutter').inert = open; // they sit underneath
+}
+function closePanel() {
+  togglePanel(false);
+  $('#btnPanel').focus({ preventScroll: true });
 }
 function showTab(name) {
   document.querySelectorAll('#tabs button').forEach((b) => {
@@ -864,9 +869,13 @@ function showTab(name) {
 }
 showTab('filter');
 $('#tabs').addEventListener('click', (e) => { if (e.target.dataset.tab) showTab(e.target.dataset.tab); });
-$('#btnPanel').addEventListener('click', () => togglePanel($('#panel').hidden));
+$('#btnPanel').addEventListener('click', () => {
+  togglePanel(!panelOpen());
+  if (panelOpen()) $('#tabs .on').focus({ preventScroll: true });
+});
+$('#btnClose').addEventListener('click', closePanel);
 addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !$('#panel').hidden) { togglePanel(false); $('#btnPanel').focus(); }
+  if (e.key === 'Escape' && panelOpen()) closePanel();
 });
 $('#file').addEventListener('change', (e) => { openFile(e.target.files[0]); e.target.value = ''; });
 

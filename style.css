@@ -7,9 +7,10 @@
   --blue: #2459e0;
   --bezel: #0e1112;
   --r: 44px;
-  --dial: 132px;
+  --dial: 130px;
   --slot: 34%;   /* width of one filter name on the LCD */
-  --keys: 68px;
+  --keys: 66px;
+  --key: 50px;    /* width of the three small buttons */
   --shutter: 82px;
   --logo: 50px;
   /* 8-bit letters for English. Sizes follow each font's own pixel grid */
@@ -42,7 +43,7 @@ button, .key { cursor: pointer; -webkit-tap-highlight-color: transparent; user-s
 #device {
   position: fixed; inset: calc(8px + env(safe-area-inset-top)) 0 calc(8px + env(safe-area-inset-bottom));
   margin: auto; width: min(460px, calc(100% - 16px)); max-height: 960px;
-  padding: 14px 10px 16px; border-radius: var(--r); isolation: isolate;
+  padding: 14px 10px 25px; border-radius: var(--r); isolation: isolate;
   display: flex; flex-direction: column; gap: 10px;
   filter: drop-shadow(0 18px 22px rgba(38, 70, 80, .32));
 }
@@ -74,14 +75,14 @@ button, .key { cursor: pointer; -webkit-tap-highlight-color: transparent; user-s
 
 /* ---------- screen ---------- */
 #bezel {
-  flex: 1 1 0; min-height: 0; margin: 16px 0 0; padding: 9px 9px 0;
+  flex: 1 1 0; min-width: 0; min-height: 0; margin: 16px 0 0; padding: 9px 9px 0;
   display: flex; flex-direction: column;
   background: var(--bezel); border-radius: 22px 22px 34px 34px;
   box-shadow: 0 0 0 1.5px rgba(255,255,255,.45), 0 3px 10px rgba(10, 40, 50, .35);
 }
-#lcd { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--lcd); border-radius: 6px; overflow: hidden; }
+#lcd { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--lcd); border-radius: 6px; overflow: hidden; }
 /* filter names: a strip that slides with the dial */
-#strip { position: relative; flex: none; height: 38px; overflow: hidden; border-top: 2px solid var(--ink); }
+#strip { position: relative; z-index: 2; flex: none; background: var(--lcd); height: 38px; overflow: hidden; border-top: 2px solid var(--ink); }
 #strip button {
   position: absolute; left: 50%; top: 0; width: var(--slot); height: 100%; margin-left: calc(var(--slot) / -2);
   padding: 0; border: 0; background: none; font-size: var(--fs); white-space: nowrap; will-change: transform;
@@ -116,9 +117,9 @@ button, .key { cursor: pointer; -webkit-tap-highlight-color: transparent; user-s
 
 /* ---------- controls ---------- */
 #controls {
-  position: relative; flex: none; display: grid;
-  grid-template: "dial shutter" auto "keys keys" auto / 1.15fr 1fr; gap: 12px 0; align-items: center; justify-items: center;
-  padding: 6px 8px 0;
+  --deck: max(var(--dial) + 20px, var(--shutter) + var(--keys) + 14px);
+  flex: none; display: grid; height: calc(var(--deck) + 6px); padding: 6px 14px 0 0;
+  grid-template: "dial shutter" auto "dial keys" auto / 1fr auto; align-content: space-between; align-items: center; justify-items: center;
 }
 #dialWrap { grid-area: dial; position: relative; width: calc(var(--dial) + 20px); height: calc(var(--dial) + 20px); touch-action: none; }
 #dial {
@@ -146,10 +147,10 @@ button, .key { cursor: pointer; -webkit-tap-highlight-color: transparent; user-s
 #btnShutter:active { transform: scale(.95); box-shadow: inset 0 6px 12px rgba(8, 24, 110, .6), 0 0 0 6px rgba(255,255,255,.5); }
 svg { display: block; fill: currentColor; shape-rendering: crispEdges; }
 
-#keys { grid-area: keys; width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; height: var(--keys); padding: 0 14px; }
+#keys { grid-area: keys; display: grid; grid-template-columns: repeat(3, var(--key)); gap: 10px; height: var(--keys); padding: 0 2px; }
 .key { display: flex; flex-direction: column; align-items: center; gap: 7px; min-width: 0; padding: 0; border: 0; background: none; }
 .cap {
-  display: grid; place-items: center; width: 100%; max-width: 92px; height: 44px; border-radius: 22px;
+  display: grid; place-items: center; width: 100%; height: 44px; border-radius: 22px;
   background: #f3f7f7; box-shadow: inset 0 -4px 5px rgba(80, 116, 126, .3), 0 0 0 3px rgba(255,255,255,.42), 0 4px 8px rgba(20, 60, 74, .35);
 }
 .cap svg { width: 30px; }
@@ -157,12 +158,19 @@ svg { display: block; fill: currentColor; shape-rendering: crispEdges; }
 .key:active .cap { transform: translateY(2px); box-shadow: inset 0 3px 6px rgba(80, 116, 126, .4), 0 0 0 3px rgba(255,255,255,.42); }
 .key[aria-expanded="true"] .cap { background: var(--ink); color: var(--lcd); }
 
-/* ---------- settings, shown on a second LCD ---------- */
+/* ---------- settings: a window that slides in inside the LCD, over the picture ---------- */
 #panel {
-  position: absolute; inset: calc(-10px - var(--logo)) 0 calc(var(--keys) + 8px); /* up over the logo */ z-index: 1; display: flex; flex-direction: column;
-  background: var(--lcd); border: 9px solid var(--bezel); border-radius: 20px; overflow: hidden;
+  position: absolute; z-index: 1; left: 8px; right: 12px; bottom: 50px; height: min(250px, 62%);
+  display: flex; flex-direction: column; background: var(--lcd); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
+  transform: translateY(calc(100% + 60px)); visibility: hidden;
+  transition: transform .2s ease-in, visibility 0s .2s;
 }
-#tabs { flex: none; display: grid; grid-template-columns: repeat(3, auto); border-bottom: 2px solid var(--ink); }
+.open #panel { transform: none; visibility: visible; transition: transform .25s ease-out; }
+#tabbar { flex: none; display: flex; border-bottom: 2px solid var(--ink); }
+#tabs { flex: 1; display: grid; grid-template-columns: repeat(3, auto); }
+#btnClose { flex: none; width: 38px; padding: 0; display: grid; place-items: center; border: 0; border-left: 2px solid var(--ink); background: none; }
+#btnClose svg { width: 14px; }
+#btnClose:focus-visible { outline-offset: -4px; }
 #tabs button, .seg button { border: 0; padding: 7px 4px; background: none; line-height: 1.2; min-height: 34px; white-space: nowrap; }
 #tabs button + button, .seg button + button { border-left: 2px solid var(--ink); }
 #tabs button.on, .seg button.on { background: var(--ink); color: var(--lcd); }
@@ -189,10 +197,8 @@ input[type=checkbox]:checked::before { content: ""; width: 10px; height: 10px; b
 .actions button { white-space: nowrap; padding: 9px 4px; background: var(--lcd); border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); }
 .actions button:active { transform: translate(3px, 3px); box-shadow: none; }
 
-#dialWrap[inert], #btnShutter[inert] { visibility: hidden; } /* covered by the settings LCD */
-
 /* small phones */
-@media (max-height: 700px), (max-width: 372px) { :root { --dial: 108px; --shutter: 70px; --logo: 40px; } #bezel h1 { font-size: 28px; } }
+@media (max-height: 700px), (max-width: 372px) { :root { --dial: 108px; --shutter: 66px; --logo: 40px; } #bezel h1 { font-size: 28px; } }
 
 /* wide windows: screen on the left, controls on the right */
 @media (min-aspect-ratio: 1/1) {
@@ -207,15 +213,15 @@ input[type=checkbox]:checked::before { content: ""; width: 10px; height: 10px; b
     transform: translateY(calc((var(--d) - .5) * 100%));
   }
   #controls {
-    width: 280px; margin: 14px 8px 14px 0; padding: 0; justify-items: center; gap: 28px;
-    grid-template: "dial" 1fr "shutter" auto "keys" auto / 1fr;
+    height: auto; margin: 14px 0; padding: 0; row-gap: 28px;
+    grid-template: "dial" 1fr "shutter" auto "keys" auto / auto;
   }
-  #keys { padding: 0; }
-  #panel { inset: 0 0 calc(var(--keys) + 14px); }
+  /* here the window comes in from the side, out from under the filter names */
+  #panel { left: auto; right: 130px; top: 8px; bottom: 12px; width: 290px; height: auto; max-height: 420px; transform: translateX(calc(100% + 140px)); }
 }
 /* phones held sideways */
 @media (min-aspect-ratio: 1/1) and (max-height: 560px) {
-  :root { --dial: 112px; --shutter: 66px; --logo: 34px; --r: 34px; }
+  :root { --dial: clamp(72px, 100dvh - 250px, 112px); --shutter: 64px; --logo: 34px; --r: 34px; }
   #device {
     inset: 8px calc(8px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
     width: auto; gap: 10px; padding: 8px 12px;
@@ -223,12 +229,10 @@ input[type=checkbox]:checked::before { content: ""; width: 10px; height: 10px; b
   #bezel { margin: 4px 0 4px 16px; padding: 7px 7px 0; }
   #bezel h1 { font-size: 24px; }
   #strip { width: 96px; }
-  #controls {
-    width: 226px; margin: 6px 20px 4px 0; gap: 8px 0; align-content: stretch;
-    grid-template: "dial shutter" 1fr "keys keys" auto / 1.4fr 1fr;
-  }
-  #panel { inset: 0 0 calc(var(--keys) + 6px); border-width: 7px; font-size: 10px; }
+  #controls { margin: 4px 18px 2px 0; row-gap: 12px; }
+  #panel { right: 108px; width: 214px; font-size: 10px; }
+  #btnClose { width: 28px; }
   :root:is(:lang(ja), :lang(ko), :lang(zh)) #panel { font-size: 15px; }
   .page { padding: 2px 10px 8px; }
 }
-@media (prefers-reduced-motion: reduce) { #knob { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #knob, #panel, .open #panel { transition: none; } }

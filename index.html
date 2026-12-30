@@ -30,31 +30,14 @@
           <div id="hint" hidden></div>
           <div id="drop" hidden><span data-i18n="drop"></span></div>
         </div>
-        <div id="strip"></div>
-      </div>
-      <h1><span>WeirdCam</span></h1>
-    </main>
-
-    <section id="controls">
-      <div id="dialWrap">
-        <div id="dial" role="slider" tabindex="0" aria-valuemin="1" data-i18n-title="filter"><div id="knob"><i></i></div></div>
-      </div>
-
-      <button id="btnShutter" data-i18n-title="btn.shutter"><svg viewBox="0 0 16 13" aria-hidden="true"><path d="M4 1h5v1h-5zM3 2h1v1h-1zM9 2h1v1h-1zM1 3h3v1h-3zM9 3h6v1h-6zM0 4h1v1h-1zM14 4h1v1h-1zM0 5h1v1h-1zM5 5h4v1h-4zM12 5h1v1h-1zM14 5h1v1h-1zM0 6h1v1h-1zM4 6h1v1h-1zM9 6h1v1h-1zM14 6h1v1h-1zM0 7h1v1h-1zM3 7h1v1h-1zM6 7h2v1h-2zM10 7h1v1h-1zM14 7h1v1h-1zM0 8h1v1h-1zM3 8h1v1h-1zM6 8h2v1h-2zM10 8h1v1h-1zM14 8h1v1h-1zM0 9h1v1h-1zM4 9h1v1h-1zM9 9h1v1h-1zM14 9h1v1h-1zM0 10h1v1h-1zM5 10h4v1h-4zM14 10h1v1h-1zM1 11h13v1h-13z"/></svg></button>
-
-      <nav id="keys">
-        <button id="btnCamera" class="key" data-i18n-title="btn.camera"><span class="cap"><svg viewBox="0 0 16 13" aria-hidden="true"><path d="M4 1h1v1h-1zM3 2h2v1h-2zM2 3h11v1h-11zM3 4h2v1h-2zM12 4h2v1h-2zM4 5h1v1h-1zM13 5h1v1h-1zM13 6h1v1h-1zM2 7h1v1h-1zM2 8h1v1h-1zM11 8h1v1h-1zM2 9h2v1h-2zM11 9h2v1h-2zM3 10h11v1h-11zM11 11h2v1h-2zM11 12h1v1h-1z"/></svg></span><small data-i18n="btn.camera"></small></button>
-        <label class="key" data-i18n-title="btn.open" tabindex="0" role="button" id="btnOpen"><span class="cap"><svg viewBox="0 0 16 13" aria-hidden="true"><path d="M1 1h14v1h-14zM1 2h1v1h-1zM14 2h1v1h-1zM1 3h1v1h-1zM3 3h2v1h-2zM14 3h1v1h-1zM1 4h1v1h-1zM3 4h2v1h-2zM10 4h1v1h-1zM14 4h1v1h-1zM1 5h1v1h-1zM9 5h3v1h-3zM14 5h1v1h-1zM1 6h1v1h-1zM4 6h1v1h-1zM8 6h5v1h-5zM14 6h1v1h-1zM1 7h1v1h-1zM3 7h3v1h-3zM7 7h8v1h-8zM1 8h14v1h-14zM1 9h14v1h-14zM1 10h14v1h-14z"/></svg></span><small data-i18n="btn.open"></small>
-          <input id="file" type="file" accept="image/*,video/*" hidden />
-        </label>
-        <button id="btnPanel" class="key" data-i18n-title="btn.settings" aria-expanded="false" aria-controls="panel"><span class="cap"><svg viewBox="0 0 16 13" aria-hidden="true"><path d="M3 1h2v1h-2zM1 2h14v1h-14zM3 3h2v1h-2zM10 5h2v1h-2zM1 6h14v1h-14zM10 7h2v1h-2zM5 9h2v1h-2zM1 10h14v1h-14zM5 11h2v1h-2z"/></svg></span><small data-i18n="btn.settings"></small></button>
-      </nav>
-
-      <section id="panel" hidden>
+      <section id="panel" data-i18n-title="btn.settings" inert>
+        <div id="tabbar">
         <div id="tabs" role="tablist">
           <button role="tab" data-tab="filter" data-i18n="filter"></button>
           <button role="tab" data-tab="color" data-i18n="tab.color"></button>
           <button role="tab" data-tab="other" data-i18n="tab.other"></button>
+        </div>
+          <button id="btnClose" data-i18n-title="close"><svg viewBox="0 0 9 9" aria-hidden="true"><path d="M0 0h2v1h1v1h1v1h1V2h1V1h1V0h2v2H8v1H7v1H6v1h1v1h1v1h1v2H7V8H6V7H5V6H4v1H3v1H2v1H0V7h1V6h1V5h1V4H2V3H1V2H0z"/></svg></button>
         </div>
 
         <div class="page" data-page="filter">
@@ -126,6 +109,26 @@
     </div>
         </div>
       </section>
+        <div id="strip"></div>
+      </div>
+      <h1><span>WeirdCam</span></h1>
+    </main>
+
+    <section id="controls">
+      <div id="dialWrap">
+        <div id="dial" role="slider" tabindex="0" aria-valuemin="1" data-i18n-title="filter"><div id="knob"><i></i></div></div>
+      </div>
+
+      <button id="btnShutter" data-i18n-title="btn.shutter"><svg viewBox="0 0 16 13" aria-hidden="true"><path d="M4 1h5v1h-5zM3 2h1v1h-1zM9 2h1v1h-1zM1 3h3v1h-3zM9 3h6v1h-6zM0 4h1v1h-1zM14 4h1v1h-1zM0 5h1v1h-1zM5 5h4v1h-4zM12 5h1v1h-1zM14 5h1v1h-1zM0 6h1v1h-1zM4 6h1v1h-1zM9 6h1v1h-1zM14 6h1v1h-1zM0 7h1v1h-1zM3 7h1v1h-1zM6 7h2v1h-2zM10 7h1v1h-1zM14 7h1v1h-1zM0 8h1v1h-1zM3 8h1v1h-1zM6 8h2v1h-2zM10 8h1v1h-1zM14 8h1v1h-1zM0 9h1v1h-1zM4 9h1v1h-1zM9 9h1v1h-1zM14 9h1v1h-1zM0 10h1v1h-1zM5 10h4v1h-4zM14 10h1v1h-1zM1 11h13v1h-13z"/></svg></button>
+
+      <nav id="keys">
+        <button id="btnCamera" class="key" data-i18n-title="btn.camera"><span class="cap"><svg viewBox="0 0 16 13" aria-hidden="true"><path d="M4 1h1v1h-1zM3 2h2v1h-2zM2 3h11v1h-11zM3 4h2v1h-2zM12 4h2v1h-2zM4 5h1v1h-1zM13 5h1v1h-1zM13 6h1v1h-1zM2 7h1v1h-1zM2 8h1v1h-1zM11 8h1v1h-1zM2 9h2v1h-2zM11 9h2v1h-2zM3 10h11v1h-11zM11 11h2v1h-2zM11 12h1v1h-1z"/></svg></span><small data-i18n="btn.camera"></small></button>
+        <label class="key" data-i18n-title="btn.open" tabindex="0" role="button" id="btnOpen"><span class="cap"><svg viewBox="0 0 16 13" aria-hidden="true"><path d="M1 1h14v1h-14zM1 2h1v1h-1zM14 2h1v1h-1zM1 3h1v1h-1zM3 3h2v1h-2zM14 3h1v1h-1zM1 4h1v1h-1zM3 4h2v1h-2zM10 4h1v1h-1zM14 4h1v1h-1zM1 5h1v1h-1zM9 5h3v1h-3zM14 5h1v1h-1zM1 6h1v1h-1zM4 6h1v1h-1zM8 6h5v1h-5zM14 6h1v1h-1zM1 7h1v1h-1zM3 7h3v1h-3zM7 7h8v1h-8zM1 8h14v1h-14zM1 9h14v1h-14zM1 10h14v1h-14z"/></svg></span><small data-i18n="btn.open"></small>
+          <input id="file" type="file" accept="image/*,video/*" hidden />
+        </label>
+        <button id="btnPanel" class="key" data-i18n-title="btn.settings" aria-expanded="false" aria-controls="panel"><span class="cap"><svg viewBox="0 0 16 13" aria-hidden="true"><path d="M3 1h2v1h-2zM1 2h14v1h-14zM3 3h2v1h-2zM10 5h2v1h-2zM1 6h14v1h-14zM10 7h2v1h-2zM5 9h2v1h-2zM1 10h14v1h-14zM5 11h2v1h-2z"/></svg></span><small data-i18n="btn.settings"></small></button>
+      </nav>
+
     </section>
   </div>
 

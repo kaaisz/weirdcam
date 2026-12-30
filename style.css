@@ -15,14 +15,14 @@
   --logo: 50px;
   /* 8-bit letters for English. Sizes follow each font's own pixel grid */
   --pixel: "Press Start 2P", ui-monospace, monospace;
-  --fs: 12px; --fs-l: 14px;
+  --fs: 10px; --fs-l: 14px;
   --caption: "DotGothic16", "Apple SD Gothic Neo", "PingFang SC", system-ui, sans-serif;
 }
 /* DotGothic16 only covers Japanese kanji */
 :root:lang(zh-Hans) { --caption: "PingFang SC", "Noto Sans SC", system-ui, sans-serif; }
 :root:lang(zh-Hant) { --caption: "PingFang TC", "Noto Sans TC", system-ui, sans-serif; }
 /* a 10px bitmap font for the languages the 8-bit one has no characters for */
-:root:lang(ja), :root:lang(ko), :root:lang(zh) { --fs: 20px; --fs-l: 20px; }
+:root:lang(ja), :root:lang(ko), :root:lang(zh) { --fs: 18px; --fs-l: 20px; }
 :root:lang(ja) { --pixel: "Fusion Pixel 10px Proportional JP", "Hiragino Sans", sans-serif; }
 :root:lang(ko) { --pixel: "Fusion Pixel 10px Proportional KR", "Apple SD Gothic Neo", sans-serif; }
 :root:lang(zh-Hans) { --pixel: "Fusion Pixel 10px Proportional SC", "PingFang SC", sans-serif; }
@@ -119,7 +119,7 @@ button, .key { cursor: pointer; -webkit-tap-highlight-color: transparent; user-s
 #controls {
   --deck: max(var(--dial) + 20px, var(--shutter) + var(--keys) + 14px);
   flex: none; display: grid; height: calc(var(--deck) + 6px); padding: 6px 14px 0 0;
-  grid-template: "dial shutter" auto "dial keys" auto / 1fr auto; align-content: space-between; align-items: center; justify-items: center;
+  grid-template: "dial keys" auto "dial shutter" auto / 1fr auto; align-content: space-between; align-items: center; justify-items: center;
 }
 #dialWrap { grid-area: dial; position: relative; width: calc(var(--dial) + 20px); height: calc(var(--dial) + 20px); touch-action: none; }
 #dial {
@@ -218,6 +218,11 @@ input[type=checkbox]:checked::before { content: ""; width: 10px; height: 10px; b
   }
   /* here the window comes in from the side, out from under the filter names */
   #panel { left: auto; right: 130px; top: 8px; bottom: 12px; width: 290px; height: auto; max-height: 420px; transform: translateX(calc(100% + 140px)); }
+}
+/* larger text where there is room for it */
+@media (min-aspect-ratio: 1/1) and (min-height: 561px) {
+  :root { --fs: 12px; }
+  :root:is(:lang(ja), :lang(ko), :lang(zh)) { --fs: 20px; }
 }
 /* phones held sideways */
 @media (min-aspect-ratio: 1/1) and (max-height: 560px) {

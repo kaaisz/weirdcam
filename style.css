@@ -160,10 +160,11 @@ svg { display: block; fill: currentColor; shape-rendering: crispEdges; }
 .key[aria-expanded="true"] .cap { background: var(--ink); color: var(--lcd); }
 
 /* ---------- settings: a window that slides in inside the LCD, over the picture ---------- */
+/* settings: docked against the filter names, sharing their border line */
 #panel {
-  position: absolute; z-index: 1; left: 8px; right: 12px; bottom: 50px; height: min(250px, 62%);
-  display: flex; flex-direction: column; background: var(--lcd); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
-  transform: translateY(calc(100% + 60px)); visibility: hidden;
+  position: absolute; z-index: 1; left: 0; right: 0; bottom: 38px; height: min(250px, 62%);
+  display: flex; flex-direction: column; background: var(--lcd); border-top: 2px solid var(--ink);
+  transform: translateY(calc(100% + 38px)); visibility: hidden;
   transition: transform .2s ease-in, visibility 0s .2s;
 }
 .open #panel { transform: none; visibility: visible; transition: transform .25s ease-out; }
@@ -218,7 +219,7 @@ input[type=checkbox]:checked::before { content: ""; width: 10px; height: 10px; b
     grid-template: "dial" 1fr "shutter" auto "keys" auto / auto;
   }
   /* here the window comes in from the side, out from under the filter names */
-  #panel { left: auto; right: 130px; top: 8px; bottom: 12px; width: 290px; height: auto; max-height: 420px; transform: translateX(calc(100% + 140px)); }
+  #panel { left: auto; right: 116px; top: 0; bottom: 0; width: 290px; height: auto; border-top: 0; border-left: 2px solid var(--ink); transform: translateX(calc(100% + 116px)); }
 }
 /* larger text where there is room for it */
 @media (min-aspect-ratio: 1/1) and (min-height: 561px) {
@@ -236,7 +237,7 @@ input[type=checkbox]:checked::before { content: ""; width: 10px; height: 10px; b
   #bezel h1 { font-size: 24px; }
   #strip { width: 96px; }
   #controls { margin: 4px 18px 2px 0; row-gap: 12px; }
-  #panel { right: 108px; width: 214px; font-size: 10px; }
+  #panel { right: 96px; width: 214px; font-size: 10px; }
   #btnClose { width: 28px; }
   :root:is(:lang(ja), :lang(ko), :lang(zh)) #panel { font-size: 15px; }
   .page { padding: 2px 10px 8px; }
